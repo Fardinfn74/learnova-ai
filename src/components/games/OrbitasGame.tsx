@@ -1,358 +1,210 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { GameShell } from "./GameShell";
 import { GameMetadata } from "./types";
-import { triggerConfetti } from "./confetti";
 import { gameAudio } from "./game-audio";
-import { Sparkles, CheckCircle2, Play, ArrowRight, RotateCcw } from "lucide-react";
+import { triggerConfetti } from "./confetti";
+import { MathFormula } from "./MathFormula";
+import { Play, RotateCcw, CheckCircle2, ArrowRight } from "lucide-react";
 
 export const orbitasMetadata: GameMetadata = {
   id: "orbitas",
-  title: "Orbitas 2D — Space & Gravity Simulator",
-  category: "Astronomy",
-  ageRange: "Grades 6–12 (Ages 11–18)",
-  icon: "🪐",
-  gradient: "bg-gradient-to-br from-blue-500 to-indigo-900 text-white",
-  bgGlow: "rgba(59, 130, 246, 0.2)",
-  description: "Adjust launch speed and angle to orbit satellites around planets without crashing or flying off into deep space!",
+  title: "Orbitas — Gravity Launch Lab",
+  category: "Physics",
+  ageRange: "Ages 11–18",
+  icon: "🛰️",
+  gradient: "bg-gradient-to-br from-indigo-600 to-cyan-600 text-white",
+  bgGlow: "rgba(99, 102, 241, 0.25)",
+  description: "Set tangential launch speed to sustain a real 270° stable orbit inside each planet's gravity well — crashes and escapes fail!",
   totalLevels: 6,
-  tags: ["Space", "Gravity", "Orbit", "Physics"],
+  tags: ["Astronomy", "Gravity", "Orbits", "Physics"],
+  isKidsSpecial: false,
 };
 
-interface LevelConfig {
-  planetName: string;
-  planetRadius: number;
-  targetOrbitMin: number;
-  targetOrbitMax: number;
-  gravityStrength: number;
-  description: string;
-  hint: string;
-  explanation: string;
-}
+type Level = { name: string; color: string; ring?: boolean; planetR: number; orbitR: number; mu: number; hint: string; explain: string };
 
-const LEVELS: LevelConfig[] = [
-  {
-    planetName: "Earth",
-    planetRadius: 40,
-    targetOrbitMin: 90,
-    targetOrbitMax: 130,
-    gravityStrength: 1500,
-    description: "Launch the satellite into a stable Circular Orbit within the green target ring (Radius 90–130px).",
-    hint: "Try launch speed between 4.5 and 5.5 at a 90° angle!",
-    explanation: "Circular orbital velocity occurs when gravitational pull equals centripetal force ($v = \\sqrt{GM/r}$).",
-  },
-  {
-    planetName: "Mars (Low Gravity)",
-    planetRadius: 32,
-    targetOrbitMin: 70,
-    targetOrbitMax: 110,
-    gravityStrength: 900,
-    description: "Mars has lower mass/gravity. Achieve a low Martian orbit in the target ring.",
-    hint: "Lower mass means you need less orbital speed (around 3.5 - 4.2).",
-    explanation: "Mars gravity is ~38% of Earth, requiring lower velocity to stay in orbit.",
-  },
-  {
-    planetName: "Jupiter (Super Gravity)",
-    planetRadius: 60,
-    targetOrbitMin: 120,
-    targetOrbitMax: 170,
-    gravityStrength: 3200,
-    description: "Jupiter's massive gravity pulls hard! Launch with higher speed to prevent crashing into the gas giant.",
-    hint: "You need high launch speed (7.0 - 8.5) to balance Jupiter's powerful gravitational pull!",
-    explanation: "Jupiter is 318x more massive than Earth, creating an immense gravitational field.",
-  },
-  {
-    planetName: "Elliptical Transfer Orbit",
-    planetRadius: 40,
-    targetOrbitMin: 140,
-    targetOrbitMax: 180,
-    gravityStrength: 1500,
-    description: "Reach an outer elliptical apogee inside the high orbit ring without escaping.",
-    hint: "Launch with speed ~6.2 to stretch the orbit into a high ellipse!",
-    explanation: "Elliptical orbits have varying distance; speed is highest at perigee and lowest at apogee.",
-  },
-  {
-    planetName: "Geostationary Ring",
-    planetRadius: 40,
-    targetOrbitMin: 150,
-    targetOrbitMax: 190,
-    gravityStrength: 1600,
-    description: "Place a weather satellite into the distant Geostationary Target Zone.",
-    hint: "Aim for launch speed ~6.5 at 90° tangential angle.",
-    explanation: "Geostationary satellites match Earth's rotation speed to remain fixed over one spot.",
-  },
-  {
-    planetName: "Deep Space Escape Velocity",
-    planetRadius: 45,
-    targetOrbitMin: 180,
-    targetOrbitMax: 220,
-    gravityStrength: 1800,
-    description: "Achieve Escape Velocity to break free from the gravity well and cross the deep space target line!",
-    hint: "Set speed > 8.0 to break free from orbital lock!",
-    explanation: "Escape velocity ($v_e = \\sqrt{2GM/r}$) gives kinetic energy exceeding gravitational potential energy.",
-  },
+const LEVELS: Level[] = [
+  { name: "Earth LEO", color: "#3b82f6", planetR: 34, orbitR: 76, mu: 1500, hint: "Circular speed is $v = \\sqrt{\\mu / r} \\approx 4.4$. Watch the dotted path close into a ring!", explain: "An object orbits continuously when forward speed matches gravity's inward pull: $v = \\sqrt{GM/r}$." },
+  { name: "Moon Orbit", color: "#94a3b8", planetR: 28, orbitR: 74, mu: 750, hint: "Lower gravity needs slower speed — try around $v \\approx 3.2$.", explain: "The Moon has about 1/6 of Earth's surface gravity, so orbital speed is much lower." },
+  { name: "Mars Recon", color: "#ea580c", planetR: 31, orbitR: 80, mu: 1100, hint: "Aim near $v \\approx 3.7$ so the path stays inside the green ring.", explain: "Too slow and the satellite spirals into Mars; too fast and it escapes into deep space!" },
+  { name: "High Earth GEO", color: "#2563eb", planetR: 26, orbitR: 96, mu: 1500, hint: "Higher altitude = weaker gravity! Try around $v \\approx 3.95$.", explain: "Higher orbits travel slower and take longer per revolution (Kepler's Third Law)." },
+  { name: "Saturn Rings", color: "#eab308", ring: true, planetR: 32, orbitR: 92, mu: 2050, hint: "Heavy Saturn pulls harder — try around $v \\approx 4.7$.", explain: "Greater central mass increases the speed needed to remain in circular orbit." },
+  { name: "Jupiter Giant", color: "#d97706", planetR: 40, orbitR: 96, mu: 3000, hint: "Huge gravity well! Launch fast near $v \\approx 5.6$.", explain: "Jupiter's immense mass demands high orbital speed to avoid plunging inward." },
 ];
 
+const CX = 200;
+const CY = 135;
+
+function simOrbit(lvl: Level, speed: number, steps = 220) {
+  let x = 0;
+  let y = -lvl.orbitR;
+  let vx = speed;
+  let vy = 0;
+  const dt = 0.25;
+  const pts: Array<{ x: number; y: number }> = [{ x: CX + x, y: CY + y }];
+  let totalAngle = 0;
+  let prevAngle = Math.atan2(y, x);
+  let status: "flying" | "orbit" | "crash" | "escape" = "flying";
+
+  for (let i = 0; i < steps; i++) {
+    const r = Math.hypot(x, y);
+    if (r <= lvl.planetR + 4) { status = "crash"; break; }
+    if (r > 132) { status = "escape"; break; }
+    const a = -lvl.mu / (r * r);
+    vx += (a * (x / r)) * dt;
+    vy += (a * (y / r)) * dt;
+    x += vx * dt;
+    y += vy * dt;
+    pts.push({ x: CX + x, y: CY + y });
+    const ang = Math.atan2(y, x);
+    let dAng = ang - prevAngle;
+    if (dAng < -Math.PI) dAng += Math.PI * 2;
+    if (dAng > Math.PI) dAng -= Math.PI * 2;
+    totalAngle += Math.abs(dAng);
+    prevAngle = ang;
+    if (totalAngle >= Math.PI * 1.5 && r >= lvl.orbitR - 18 && r <= lvl.orbitR + 18) {
+      status = "orbit";
+      break;
+    }
+  }
+  return { pts, status };
+}
+
 export function OrbitasGame({ onClose }: { onClose: () => void }) {
-  const [level, setLevel] = useState<number>(1);
-  const [gameXp, setGameXp] = useState<number>(0);
+  const [levelIdx, setLevelIdx] = useState(0);
+  const lvl = LEVELS[levelIdx];
+  const [speed, setSpeed] = useState(3.2);
+  const [satPos, setSatPos] = useState({ x: CX, y: CY - lvl.orbitR });
+  const [trail, setTrail] = useState<Array<{ x: number; y: number }>>([]);
+  const [status, setStatus] = useState<"idle" | "flying" | "orbit" | "crash" | "escape">("idle");
+  const [gameXp, setGameXp] = useState(0);
+  const rafRef = useRef<number | null>(null);
 
-  // Flight simulation controls
-  const [launchSpeed, setLaunchSpeed] = useState<number>(5);
-  const [launchAngle, setLaunchAngle] = useState<number>(90); // degrees
-  const [isSimulating, setIsSimulating] = useState<boolean>(false);
-  const [satPos, setSatPos] = useState<{ x: number; y: number }>({ x: 0, y: -80 });
-  const [trail, setTrail] = useState<{ x: number; y: number }[]>([]);
-  const [statusText, setStatusText] = useState<string>("Ready to launch!");
-  const [isCompleted, setIsCompleted] = useState<boolean>(false);
+  const preview = useMemo(() => simOrbit(lvl, speed, 120), [lvl, speed]);
 
-  const cfg = LEVELS[level - 1];
+  const stop = () => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+  };
+  useEffect(() => () => stop(), []);
 
-  const resetSim = () => {
-    setIsSimulating(false);
-    setSatPos({ x: 0, y: -cfg.planetRadius - 30 });
+  const loadLevel = (idx: number) => {
+    stop();
+    const safe = Math.max(0, Math.min(LEVELS.length - 1, idx));
+    setLevelIdx(safe);
+    setSpeed(3.0);
+    setSatPos({ x: CX, y: CY - LEVELS[safe].orbitR });
     setTrail([]);
-    setStatusText("Adjust controls and press Launch Satellite!");
-    setIsCompleted(false);
+    setStatus("idle");
   };
 
-  useEffect(() => {
-    resetSim();
-  }, [level]);
-
-  // Orbit Physics Loop
-  useEffect(() => {
-    if (!isSimulating) return;
-
-    // Initial position relative to planet center (0,0)
-    let px = satPos.x;
-    let py = satPos.y;
-
-    const rad = (launchAngle * Math.PI) / 180;
-    let vx = Math.cos(rad) * launchSpeed;
-    let vy = Math.sin(rad) * launchSpeed;
-
-    const newTrail: { x: number; y: number }[] = [{ x: px, y: py }];
-
-    let step = 0;
-    const interval = setInterval(() => {
-      step++;
-      const distSq = px * px + py * py;
-      const dist = Math.sqrt(distSq);
-
-      // Check crash into planet
-      if (dist <= cfg.planetRadius + 4) {
-        clearInterval(interval);
-        setIsSimulating(false);
-        setStatusText("💥 Crash! The satellite collided with the planet surface.");
-        gameAudio.playError();
+  const launch = () => {
+    stop();
+    const run = simOrbit(lvl, speed, 260);
+    setStatus("flying");
+    gameAudio.playJump();
+    let idx = 0;
+    const tick = () => {
+      idx += 2;
+      if (idx >= run.pts.length) {
+        setSatPos(run.pts[run.pts.length - 1]);
+        setTrail(run.pts);
+        const end = run.status === "orbit" ? "orbit" : run.status === "crash" ? "crash" : "escape";
+        setStatus(end);
+        if (end === "orbit") {
+          setGameXp((x) => x + 40);
+          gameAudio.playSuccess();
+          triggerConfetti();
+        } else {
+          gameAudio.playError();
+        }
         return;
       }
-
-      // Check deep space lost
-      if (dist > 250) {
-        if (cfg.planetName.includes("Escape")) {
-          // Escape level victory!
-          clearInterval(interval);
-          setIsSimulating(false);
-          setStatusText("🌌 Escape Velocity achieved! Satellite traveling to deep space!");
-          setIsCompleted(true);
-          setGameXp((prev) => prev + 25);
-          gameAudio.playSuccess();
-          gameAudio.playFanfare();
-          triggerConfetti();
-          return;
-        } else {
-          clearInterval(interval);
-          setIsSimulating(false);
-          setStatusText("🚀 Lost in deep space! Launch speed was too high.");
-          gameAudio.playError();
-          return;
-        }
-      }
-
-      // Gravity force
-      const force = cfg.gravityStrength / distSq;
-      const ax = -force * (px / dist);
-      const ay = -force * (py / dist);
-
-      vx += ax * 0.15;
-      vy += ay * 0.15;
-
-      px += vx * 0.15;
-      py += vy * 0.15;
-
-      newTrail.push({ x: px, y: py });
-      if (newTrail.length > 120) newTrail.shift();
-
-      setSatPos({ x: px, y: py });
-      setTrail([...newTrail]);
-
-      // Check target orbit ring after sufficient steps
-      if (step > 60) {
-        if (dist >= cfg.targetOrbitMin && dist <= cfg.targetOrbitMax && !isCompleted) {
-          clearInterval(interval);
-          setIsSimulating(false);
-          setIsCompleted(true);
-          setStatusText("🎉 Stable Orbit Achieved! Target Ring Lock!");
-          setGameXp((prev) => prev + 25);
-          gameAudio.playSuccess();
-          gameAudio.playFanfare();
-          triggerConfetti();
-        }
-      }
-
-      if (step > 300) {
-        clearInterval(interval);
-        setIsSimulating(false);
-        setStatusText("Completed orbital track.");
-      }
-    }, 30);
-
-    return () => clearInterval(interval);
-  }, [isSimulating]);
+      setSatPos(run.pts[idx]);
+      setTrail(run.pts.slice(0, idx + 1));
+      rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+  };
 
   return (
     <GameShell
       metadata={orbitasMetadata}
-      currentLevel={level}
+      currentLevel={levelIdx + 1}
       totalLevels={LEVELS.length}
       gameXp={gameXp}
-      hintText={cfg.hint}
-      explanationText={cfg.explanation}
-      onLevelChange={(lvl) => setLevel(lvl)}
-      onRestartLevel={resetSim}
+      hintText={lvl.hint}
+      explanationText={lvl.explain}
+      onLevelChange={(l) => loadLevel(l - 1)}
+      onRestartLevel={() => loadLevel(levelIdx)}
       onClose={onClose}
     >
-      <div className="w-full max-w-2xl flex flex-col items-center gap-6 p-4">
-        {/* Header */}
-        <div className="text-center space-y-1 bg-card/80 border border-blue-500/30 rounded-2xl p-4 w-full shadow-lg">
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-blue-400 bg-blue-500/10 px-3 py-1 rounded-full">
-            <Sparkles className="h-3.5 w-3.5" /> Target: {cfg.planetName} Orbit
-          </div>
-          <p className="text-sm font-semibold text-foreground/90">{cfg.description}</p>
+      <div className="w-full max-w-2xl space-y-4">
+        <div className="text-center space-y-1">
+          <h3 className="text-lg font-extrabold">{lvl.name}</h3>
+          <p className="text-xs text-muted-foreground">
+            Ideal circular speed: <MathFormula tex="v = \sqrt{\mu / r}" /> — keep the satellite inside the green band for 270°!
+          </p>
         </div>
 
-        {/* 2D Space Canvas Viewport */}
-        <div className="relative w-full h-[270px] bg-slate-950 rounded-3xl border-2 border-blue-500/30 overflow-hidden shadow-2xl flex items-center justify-center">
-          {/* Starfield background */}
-          <div
-            className="absolute inset-0 opacity-40"
-            style={{
-              backgroundImage: "radial-gradient(#ffffff 1px, transparent 1px)",
-              backgroundSize: "30px 30px",
-            }}
-          />
-
-          <svg className="w-full h-full overflow-visible" viewBox="-180 -140 360 280">
-            {/* Target Orbit Ring */}
-            <circle
-              cx="0"
-              cy="0"
-              r={(cfg.targetOrbitMin + cfg.targetOrbitMax) / 2}
-              fill="none"
-              stroke="#10b981"
-              strokeWidth={cfg.targetOrbitMax - cfg.targetOrbitMin}
-              opacity="0.25"
-              strokeDasharray="6 6"
-            />
-
-            {/* Orbit Trail */}
-            {trail.map((p, idx) => (
-              <circle key={idx} cx={p.x} cy={p.y} r="2.5" fill="#60a5fa" opacity={(idx + 1) / trail.length} />
+        <div className="rounded-3xl overflow-hidden bg-slate-950 border-2 border-indigo-500/40 shadow-2xl">
+          <svg viewBox="0 0 400 270" className="w-full h-auto block">
+            {/* Stars */}
+            {[20, 62, 118, 175, 250, 310, 360, 48, 340, 290, 90, 220].map((sx, i) => (
+              <circle key={i} cx={sx} cy={(i * 37 + 19) % 250} r={i % 3 === 0 ? 1.8 : 1.1} fill="#fff" opacity="0.65" />
             ))}
-
-            {/* Central Planet */}
-            <circle cx="0" cy="0" r={cfg.planetRadius} fill="#3b82f6" className="animate-pulse" />
-            <circle cx="0" cy="0" r={cfg.planetRadius + 6} fill="none" stroke="#60a5fa" opacity="0.4" />
-
+            {/* Target orbital corridor */}
+            <circle cx={CX} cy={CY} r={lvl.orbitR} fill="none" stroke="#10b981" strokeWidth="18" opacity="0.18" />
+            <circle cx={CX} cy={CY} r={lvl.orbitR} fill="none" stroke="#34d399" strokeDasharray="5 5" strokeWidth="1.5" opacity="0.6" />
+            {/* Preview arc */}
+            {status === "idle" && (
+              <polyline fill="none" stroke={preview.status === "orbit" ? "#4ade80" : "#818cf8"} strokeWidth="2" strokeDasharray="4 4" points={preview.pts.map((p) => `${p.x},${p.y}`).join(" ")} />
+            )}
+            {/* Active trail */}
+            {trail.length > 1 && (
+              <polyline fill="none" stroke="#38bdf8" strokeWidth="2.5" points={trail.map((p) => `${p.x},${p.y}`).join(" ")} />
+            )}
+            {/* Planet */}
+            {lvl.ring && <ellipse cx={CX} cy={CY} rx={lvl.planetR + 22} ry="10" fill="none" stroke="#fde047" strokeWidth="5" opacity="0.6" transform={`rotate(-12 ${CX} ${CY})`} />}
+            <circle cx={CX} cy={CY} r={lvl.planetR} fill={lvl.color} stroke="#fff" strokeOpacity="0.25" strokeWidth="2" />
+            <circle cx={CX - lvl.planetR * 0.25} cy={CY - lvl.planetR * 0.25} r={lvl.planetR * 0.28} fill="#fff" opacity="0.18" />
             {/* Satellite */}
             <g transform={`translate(${satPos.x}, ${satPos.y})`}>
-              <rect x="-6" y="-6" width="12" height="12" fill="#f59e0b" rx="2" />
-              <line x1="-12" y1="0" x2="12" y2="0" stroke="#06b6d4" strokeWidth="2" />
+              <rect x="-10" y="-3" width="20" height="6" rx="2" fill="#38bdf8" />
+              <circle r="5" fill="#facc15" stroke="#fff" strokeWidth="1.5" />
             </g>
           </svg>
-
-          {/* Status Overlay */}
-          <div className="absolute top-3 left-3 bg-card/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-blue-500/30 text-xs font-bold text-foreground shadow-md">
-            {statusText}
-          </div>
         </div>
 
-        {/* Launch Controls */}
-        <div className="w-full bg-card/80 border border-border/50 rounded-2xl p-4 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-muted-foreground flex justify-between">
-                <span>Launch Speed:</span>
-                <span className="text-blue-400 font-extrabold">{launchSpeed} km/s</span>
-              </label>
-              <input
-                type="range"
-                min="1"
-                max="10"
-                step="0.2"
-                disabled={isSimulating}
-                value={launchSpeed}
-                onChange={(e) => setLaunchSpeed(parseFloat(e.target.value))}
-                className="w-full accent-blue-500"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-bold text-muted-foreground flex justify-between">
-                <span>Angle:</span>
-                <span className="text-blue-400 font-extrabold">{launchAngle}°</span>
-              </label>
-              <input
-                type="range"
-                min="0"
-                max="180"
-                disabled={isSimulating}
-                value={launchAngle}
-                onChange={(e) => setLaunchAngle(parseInt(e.target.value, 10))}
-                className="w-full accent-blue-500"
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              disabled={isSimulating}
-              onClick={() => {
-                gameAudio.playJump();
-                setIsSimulating(true);
-              }}
-              className="flex-1 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 text-white font-bold py-3 rounded-xl transition shadow-lg text-sm flex items-center justify-center gap-2"
-            >
-              <Play className="h-4 w-4 fill-current" /> Launch Satellite
-            </button>
-            <button
-              onClick={resetSim}
-              className="p-3 bg-muted rounded-xl hover:bg-muted/80 text-foreground font-bold transition"
-              title="Reset Satellite"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Completion Banner */}
-        {isCompleted && (
-          <div className="w-full bg-blue-500/20 border border-blue-500/50 rounded-2xl p-4 text-center space-y-3 animate-in fade-in zoom-in duration-300">
-            <div className="flex items-center justify-center gap-2 text-blue-400 font-extrabold text-lg">
-              <CheckCircle2 className="h-6 w-6" /> Mission Accomplished! (+25 XP)
-            </div>
-            <p className="text-xs text-muted-foreground">{cfg.explanation}</p>
-            {level < LEVELS.length && (
-              <button
-                onClick={() => setLevel((prev) => prev + 1)}
-                className="bg-blue-500 hover:bg-blue-600 text-white font-bold px-6 py-2.5 rounded-xl text-sm transition shadow-lg inline-flex items-center gap-2"
-              >
-                Next Mission <ArrowRight className="h-4 w-4" />
+        <div className="bg-card/90 rounded-2xl p-4 border border-border/60 space-y-3">
+          <label className="text-xs font-bold block space-y-1">
+            <span className="flex justify-between">
+              <span>Launch Speed (<MathFormula tex="v" />)</span>
+              <span className="text-cyan-600 dark:text-cyan-400">{speed.toFixed(2)} km/s (scaled)</span>
+            </span>
+            <input type="range" min={1.5} max={7.5} step={0.05} value={speed} disabled={status === "flying"} onChange={(e) => { setSpeed(Number(e.target.value)); setStatus("idle"); setTrail([]); setSatPos({ x: CX, y: CY - lvl.orbitR }); }} className="w-full accent-cyan-500" />
+          </label>
+          <div className="flex justify-center gap-3">
+            {status !== "orbit" ? (
+              <>
+                <button type="button" onClick={launch} disabled={status === "flying"} className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-cyan-600 text-white font-extrabold text-sm shadow-lg flex items-center gap-2 disabled:opacity-50">
+                  <Play className="h-4 w-4 fill-current" /> Launch Satellite
+                </button>
+                <button type="button" onClick={() => loadLevel(levelIdx)} className="px-4 py-2.5 rounded-2xl bg-muted text-xs font-bold flex items-center gap-1.5">
+                  <RotateCcw className="h-3.5 w-3.5" /> Reset
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => loadLevel(levelIdx + 1)} className="px-6 py-2.5 rounded-2xl bg-emerald-500 text-white font-extrabold text-sm shadow-lg flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4" />
+                {levelIdx + 1 < LEVELS.length ? "Next Planet" : "Replay"}
+                <ArrowRight className="h-4 w-4" />
               </button>
             )}
           </div>
-        )}
+          {status === "crash" && <p className="text-center text-xs font-bold text-rose-500">Too slow — gravity pulled the satellite into {lvl.name}!</p>}
+          {status === "escape" && <p className="text-center text-xs font-bold text-amber-600 dark:text-amber-400">Too fast — it escaped into deep space!</p>}
+          {status === "orbit" && <p className="text-center text-xs font-bold text-emerald-600 dark:text-emerald-400">Stable 270° orbit achieved! +40 Game XP</p>}
+        </div>
       </div>
     </GameShell>
   );

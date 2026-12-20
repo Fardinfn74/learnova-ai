@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useServerFn } from "@tanstack/react-start";
+import { createRoom as createRoomFn, joinRoom as joinRoomFn } from "@/lib/learn-ai.functions";
 import { useAuth } from "@/hooks/use-auth";
 import { Plus, Users, LogIn } from "lucide-react";
 import { toast } from "sonner";
@@ -10,53 +11,41 @@ export const Route = createFileRoute("/app/rooms")({ component: RoomsPage });
 function RoomsPage() {
   const { user } = useAuth();
   const nav = useNavigate();
+  const createServerRoom = useServerFn(createRoomFn);
+  const joinServerRoom = useServerFn(joinRoomFn);
   const [topic, setTopic] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
 
   const createRoom = async () => {
     if (!topic.trim()) return toast.error("Enter a topic!");
-    if (!user) return;
+    if (!user) return toast.error("Sign in to create a live study room.");
     setBusy(true);
-    
-    // Generate a random 6 digit code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-
-    const { data, error } = await supabase.from("study_rooms").insert({
-      topic: topic.trim(),
-      host_id: user.id,
-      code
-    }).select().single();
-
-    setBusy(false);
-    
-    if (error) {
-      console.error(error);
-      toast.error(`Failed to create room: ${error.message}`);
-    } else if (data) {
+    try {
+      const data = await createServerRoom({ data: { topic: topic.trim() } });
       toast.success(`Room created! Code: ${data.code}`);
-      nav({ to: `/app/room/${data.id}` });
+      nav({ to: "/app/room/$roomId", params: { roomId: data.id } });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create room.");
+    } finally {
+      setBusy(false);
     }
   };
 
   const joinRoom = async () => {
-    if (!joinCode.trim() || joinCode.length !== 6) {
-      return toast.error("Enter a valid 6-digit code!");
+    if (!joinCode.trim() || joinCode.trim().length < 4) {
+      return toast.error("Enter a valid room code!");
     }
+    if (!user) return toast.error("Sign in to join a live study room.");
     setBusy(true);
-
-    const { data, error } = await supabase.from("study_rooms")
-      .select("id")
-      .eq("code", joinCode.trim())
-      .single();
-
-    setBusy(false);
-
-    if (error || !data) {
-      toast.error("Room not found or invalid code.");
-    } else {
+    try {
+      const data = await joinServerRoom({ data: { code: joinCode.trim() } });
       toast.success("Joining room...");
-      nav({ to: `/app/room/${data.id}` });
+      nav({ to: "/app/room/$roomId", params: { roomId: data.id } });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Room not found or invalid code.");
+    } finally {
+      setBusy(false);
     }
   };
 

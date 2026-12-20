@@ -796,7 +796,7 @@ class GameManager {
       { word: 'ELEPHANT', file: 'elephant.png', missing: 'E' },
       { word: 'BEAR', file: 'bear.png', missing: 'B' },
       { word: 'CAT', file: 'cat.png', missing: 'C' },
-      { word: 'DOLPHIN', file: 'donut.png', missing: 'D' },
+      { word: 'DONUT', file: 'donut.png', missing: 'D' },
       { word: 'FROG', file: 'frog.png', missing: 'F' },
       { word: 'LION', file: 'lion.png', missing: 'L' },
       { word: 'PANDA', file: 'panda.png', missing: 'P' },

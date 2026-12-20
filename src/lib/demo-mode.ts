@@ -42,7 +42,7 @@ export function getDemoDaysRemaining(): { days: number; hours: number } {
 export const DEMO_USER_PROFILE = {
   id: "judge-demo-user-id",
   display_name: "Honorable Judge (Demo Mode)",
-  avatar_url: "/nova-mascot.png",
+  avatar_url: null,
   xp: 1250,
   level: 5,
   current_streak: 3,

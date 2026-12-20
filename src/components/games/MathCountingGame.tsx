@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Maximize2, Minimize2, RotateCcw, Gamepad2 } from "lucide-react";
 import { GameMetadata } from "./types";
 
@@ -21,20 +21,24 @@ export function MathCountingGame({ onClose }: { onClose: () => void }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
+  useEffect(() => {
+    const sync = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, []);
+
   const handleReload = () => {
     if (iframeRef.current) {
-      iframeRef.current.src = iframeRef.current.src;
+      iframeRef.current.contentWindow?.location.reload();
     }
   };
 
   const toggleFullscreen = () => {
-    const el = document.documentElement;
-    if (!isFullscreen) {
-      el.requestFullscreen?.();
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
     } else {
-      document.exitFullscreen?.();
+      document.exitFullscreen?.().catch(() => {});
     }
-    setIsFullscreen((prev) => !prev);
   };
 
   return (

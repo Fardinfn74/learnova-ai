@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { awardXp } from "@/lib/learnova.functions";
 import { Nova } from "@/components/Nova";
 import { Mic, MicOff, Volume2, VolumeX, Loader2, Languages, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -38,7 +37,6 @@ function getSR(): SR | null {
 
 function VoicePage() {
   const qc = useQueryClient();
-  const award = useServerFn(awardXp);
   const [lang, setLang] = useState<Lang>("en-US");
   const [listening, setListening] = useState(false);
   const [thinking, setThinking] = useState(false);
@@ -172,8 +170,8 @@ function VoicePage() {
 
       setMessages([...next, { role: "assistant", content: reply }]);
       speakWithLang(reply, replyLang);
-      await award({ data: { amount: 5, reason: "Voice chat with Nova" } });
       qc.invalidateQueries({ queryKey: ["profile"] });
+      qc.invalidateQueries({ queryKey: ["xp"] });
     } catch (e) {
       toast.error("Nova couldn't reply. Try again.");
       console.error(e);
@@ -288,7 +286,8 @@ function VoicePage() {
             <div className={cn("absolute -inset-24 rounded-full border border-primary/10 animate-spin-slow",
               !listening && !speaking && "opacity-30")} style={{ animationDirection: "reverse" }} />
             <div className="relative">
-              <Nova size={window.innerWidth < 768 ? 180 : 260} float={!listening && !speaking} />
+              <div className="hidden md:block"><Nova size={260} float={!listening && !speaking} /></div>
+              <div className="md:hidden"><Nova size={180} float={!listening && !speaking} /></div>
             </div>
           </div>
 

@@ -90,7 +90,11 @@ export function PricingPage() {
 
   const handleSelectPlan = (planId: string) => {
     setSelectedPlan(planId);
-    toast.success(`Selected plan: ${planId.toUpperCase()}. Payment gateway integrated!`);
+    if (planId === "free") {
+      toast.info("You are viewing the Free Forever tier.");
+      return;
+    }
+    toast.info(`Waitlist recorded for ${planId.toUpperCase()}! Live billing (bKash, SSLCommerz & Stripe) launches after our pilot.`);
   };
 
   return (
@@ -161,7 +165,7 @@ export function PricingPage() {
             >
               Annual Billing
               <span className="bg-amber-500/20 text-amber-600 dark:text-amber-300 text-[10px] px-2 py-0.5 rounded-full border border-amber-500/40">
-                Save 20%
+                Save up to 25%
               </span>
             </button>
           </div>

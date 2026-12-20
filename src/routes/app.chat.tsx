@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { listThreads, createThread, getThreadMessages, saveMessage, deleteThread, awardXp } from "@/lib/learnova.functions";
+import { listThreads, createThread, getThreadMessages, saveMessage, deleteThread } from "@/lib/learnova.functions";
 import { Nova } from "@/components/Nova";
 import { Plus, Trash2, Send, Loader2 } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
@@ -21,7 +21,6 @@ function ChatPage() {
   const del = useServerFn(deleteThread);
   const getMsgs = useServerFn(getThreadMessages);
   const save = useServerFn(saveMessage);
-  const award = useServerFn(awardXp);
 
   const { data: threads } = useQuery({ queryKey: ["threads"], queryFn: () => list() });
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -31,21 +30,29 @@ function ChatPage() {
   }, [threads, activeId]);
 
   async function newChat() {
-    const t = await create({ data: { title: "New chat" } });
-    qc.invalidateQueries({ queryKey: ["threads"] });
-    setActiveId(t.id);
+    try {
+      const t = await create({ data: { title: "New chat" } });
+      qc.invalidateQueries({ queryKey: ["threads"] });
+      setActiveId(t.id);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Sign in to start a saved chat with Nova.");
+    }
   }
 
   async function removeThread(id: string) {
-    await del({ data: { id } });
-    qc.invalidateQueries({ queryKey: ["threads"] });
-    if (activeId === id) setActiveId(null);
+    try {
+      await del({ data: { id } });
+      qc.invalidateQueries({ queryKey: ["threads"] });
+      if (activeId === id) setActiveId(null);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't delete chat.");
+    }
   }
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="h-screen flex relative">
+    <div className="h-[calc(100vh-4rem)] md:h-full flex relative">
       {/* Sidebar - hidden on mobile, unless explicitly opened if we added that, but currently it's hidden lg:flex */}
       <aside className="hidden lg:flex w-72 flex-col border-r border-border/40 bg-sidebar/40 backdrop-blur-xl p-3">
         <button onClick={newChat} className="flex items-center justify-center gap-2 rounded-xl gradient-hero py-2.5 text-sm font-semibold text-primary-foreground shadow-glow">
@@ -85,6 +92,9 @@ function ChatPage() {
                   <button onClick={() => { setActiveId(t.id); setMobileMenuOpen(false); }} className="flex-1 text-left px-3 py-2 text-sm truncate">
                     {t.title}
                   </button>
+                  <button onClick={() => removeThread(t.id)} aria-label="Delete chat" className="p-1.5 text-muted-foreground hover:text-destructive">
+                    <Trash2 className="h-3.5 w-3.5"/>
+                  </button>
                 </div>
               ))}
             </div>
@@ -94,7 +104,7 @@ function ChatPage() {
 
       <div className="flex-1 min-w-0">
         {activeId ? (
-          <ChatWindow key={activeId} threadId={activeId} getMsgs={getMsgs} save={save} award={award} onNewChat={newChat} onOpenMenu={() => setMobileMenuOpen(true)} />
+          <ChatWindow key={activeId} threadId={activeId} getMsgs={getMsgs} save={save} onNewChat={newChat} onOpenMenu={() => setMobileMenuOpen(true)} />
         ) : (
           <EmptyState onNew={newChat} onOpenMenu={() => setMobileMenuOpen(true)} />
         )}
@@ -128,9 +138,8 @@ function EmptyState({ onNew, onOpenMenu }: { onNew: () => void; onOpenMenu: () =
 
 type SaveFn = (args: { data: { thread_id: string; role: "user"|"assistant"; content: string } }) => Promise<unknown>;
 type GetMsgsFn = (args: { data: { threadId: string } }) => Promise<{ messages: { role: string; content: string; id: string }[] }>;
-type AwardFn = (args: { data: { amount: number; reason: string } }) => Promise<unknown>;
 
-function ChatWindow({ threadId, getMsgs, save, award, onNewChat, onOpenMenu }: { threadId: string; getMsgs: GetMsgsFn; save: SaveFn; award: AwardFn; onNewChat: () => void; onOpenMenu: () => void }) {
+function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { threadId: string; getMsgs: GetMsgsFn; save: SaveFn; onNewChat: () => void; onOpenMenu: () => void }) {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ["msgs", threadId],
@@ -163,7 +172,6 @@ function ChatWindow({ threadId, getMsgs, save, award, onNewChat, onOpenMenu }: {
       const text = message.parts.map(p => p.type === "text" ? p.text : "").join("");
       if (text) {
         await save({ data: { thread_id: threadId, role: "assistant", content: text } });
-        await award({ data: { amount: 2, reason: "Chat with Nova" } });
         qc.invalidateQueries({ queryKey: ["profile"] });
         qc.invalidateQueries({ queryKey: ["xp"] });
         qc.invalidateQueries({ queryKey: ["badges"] });
@@ -191,7 +199,7 @@ function ChatWindow({ threadId, getMsgs, save, award, onNewChat, onOpenMenu }: {
   const isBusy = status === "submitted" || status === "streaming";
 
   return (
-    <div className="h-screen flex flex-col">
+    <div className="h-full flex flex-col">
       <div className="border-b border-border/40 px-4 md:px-6 py-3 flex items-center justify-between backdrop-blur-xl bg-background/60">
         <div className="flex items-center gap-3">
           <button onClick={onOpenMenu} className="lg:hidden p-2 hover:bg-muted rounded-lg -ml-2">

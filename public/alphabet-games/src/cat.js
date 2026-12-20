@@ -56,7 +56,7 @@ export class CatCharacter {
   getFrameSrc(animName, frameIdx) {
     const anim = this.animations[animName] || this.animations.idle;
     const safeFolder = encodeURIComponent(anim.folder);
-    return `/Cat/Png%20sequence/${safeFolder}/${anim.prefix}_${frameIdx}.png`;
+    return `./Cat/Png%20sequence/${safeFolder}/${anim.prefix}_${frameIdx}.png`;
   }
 
   setAnimation(animName, oneShot = false, fallback = 'idle') {

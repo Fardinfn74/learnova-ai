@@ -198,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
     state.answered = false;
 
     // Pick random count (1 to 10)
-    const targetCount = Math.floor(Math.random() * 9) + 2; // 2 to 10
+    const targetCount = Math.floor(Math.random() * 10) + 1; // 1 to 10
     const catKeys = Object.keys(ASSETS);
     const chosenCat = ASSETS[catKeys[Math.floor(Math.random() * catKeys.length)]];
     const chosenItemImg = chosenCat[Math.floor(Math.random() * chosenCat.length)];

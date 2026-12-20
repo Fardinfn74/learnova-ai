@@ -1,217 +1,241 @@
 import { useState } from "react";
 import { GameShell } from "./GameShell";
 import { GameMetadata } from "./types";
-import { triggerConfetti } from "./confetti";
 import { gameAudio } from "./game-audio";
-import { Sparkles, CheckCircle2, ArrowRight, Mountain, Flame, Layers } from "lucide-react";
+import { triggerConfetti } from "./confetti";
+import { CheckCircle2, ArrowRight } from "lucide-react";
 
 export const terrashiftMetadata: GameMetadata = {
   id: "terrashift",
-  title: "TerraShift 2D — Plate Tectonics & Earth Systems",
-  category: "Earth Science",
-  ageRange: "Grades 5–12 (Ages 10–18)",
-  icon: "🌍",
+  title: "TerraShift — Earth Plate Lab",
+  category: "Physics",
+  ageRange: "Ages 9–16",
+  icon: "🌋",
   gradient: "bg-gradient-to-br from-orange-500 to-amber-700 text-white",
-  bgGlow: "rgba(249, 115, 22, 0.2)",
-  description: "Manipulate tectonic plate boundaries, simulate continental drift, and control volcanic magma pressure!",
+  bgGlow: "rgba(249, 115, 22, 0.25)",
+  description: "Explore all 6 Earth-science wonders — divergent ridges, mountain collisions, volcanoes, transform earthquakes, Pangaea drift, and the rock cycle!",
   totalLevels: 6,
-  tags: ["Earth Science", "Tectonics", "Volcanoes", "Geology"],
+  tags: ["Earth Science", "Geology", "Plates", "Volcano", "Rock Cycle"],
+  isKidsSpecial: false,
 };
 
-interface LevelConfig {
-  title: string;
-  boundaryType: "Divergent" | "Convergent" | "Transform" | "Volcano" | "Pangaea" | "RockCycle";
-  description: string;
-  hint: string;
-  explanation: string;
-}
+type Mode = "divergent" | "convergent" | "volcano" | "transform" | "pangaea" | "rock_cycle";
+type Level = { title: string; mode: Mode; goal: string; targetMin: number; hint: string; explain: string };
 
-const LEVELS: LevelConfig[] = [
-  {
-    title: "Pangaea Supercontinent Drift",
-    description: "Drag continental landmasses into alignment to reconstruct the supercontinent Pangaea!",
-    boundaryType: "Pangaea",
-    hint: "Align South America next to Africa and Eurasia at the top!",
-    explanation: "250 million years ago, all Earth continents were joined in the Pangaea supercontinent before tectonic drift.",
-  },
-  {
-    title: "Divergent Boundary — Seafloor Spreading",
-    description: "Pull two tectonic plates apart to allow magma to rise and form a Mid-Ocean Ridge.",
-    boundaryType: "Divergent",
-    hint: "Move the plate sliders outward (apart from each other)!",
-    explanation: "Divergent boundaries create new oceanic crust as mantle magma wells up and cools.",
-  },
-  {
-    title: "Convergent Boundary — Mountain Building",
-    description: "Push continental plates together to buckle crust into massive mountain ranges like the Himalayas!",
-    boundaryType: "Convergent",
-    hint: "Push both plates inward toward the center collision zone!",
-    explanation: "When continental plates collide, immense pressure crumples crust upward into high mountain peaks.",
-  },
-  {
-    title: "Transform Fault — Earthquake Tension",
-    description: "Slide plates sideways against each other until accumulated friction releases as an Earthquake!",
-    boundaryType: "Transform",
-    hint: "Slide Plate A left and Plate B right until tension snaps!",
-    explanation: "Friction at transform faults like San Andreas builds potential energy until sudden slippage causes seismic shockwaves.",
-  },
-  {
-    title: "Volcanic Magma Chamber Pressure Valve",
-    description: "Equalize chamber gas pressure to trigger a controlled volcanic eruption without crust destruction.",
-    boundaryType: "Volcano",
-    hint: "Adjust the vent valve pressure slider to 80% to release magma safely!",
-    explanation: "Subduction zones melt oceanic crust, generating buoyant magma and explosive gas pressures.",
-  },
-  {
-    title: "The Rock Cycle Transformation",
-    description: "Transform Igneous rock into Sedimentary and Metamorphic rock through heat and pressure.",
-    boundaryType: "RockCycle",
-    hint: "Apply Heat & Pressure to transform Igneous rock into Metamorphic rock!",
-    explanation: "The Rock Cycle continuously recycles Earth material via weathering, melting, heat, and compaction.",
-  },
+const LEVELS: Level[] = [
+  { title: "1. Divergent Boundary", mode: "divergent", goal: "Pull the oceanic plates apart to form a glowing mid-ocean ridge.", targetMin: 70, hint: "Slide Force past 70% to let magma rise and cool into new crust.", explain: "At divergent boundaries (like the Mid-Atlantic Ridge), plates pull apart and upwelling magma creates new oceanic crust." },
+  { title: "2. Convergent Collision", mode: "convergent", goal: "Push two continental plates together to uplift a mountain range.", targetMin: 75, hint: "Slide Force past 75% to fold the crust upward.", explain: "The Himalayas formed where the Indian and Eurasian plates collided and buckled crust skyward." },
+  { title: "3. Volcano Eruption", mode: "volcano", goal: "Build magma chamber pressure until the stratovolcano erupts safely.", targetMin: 80, hint: "Raise magma pressure past 80%, then click Trigger Geological Event.", explain: "Gas-rich magma rises because it is less dense than surrounding rock; releasing pressure triggers an eruption." },
+  { title: "4. Transform Fault Quake", mode: "transform", goal: "Slide plates sideways past each other to release seismic waves.", targetMin: 70, hint: "Drag sideways slip past 70% to observe P-waves and S-waves radiating from the epicenter.", explain: "Transform faults (like the San Andreas Fault) store elastic energy until friction snaps and triggers earthquakes." },
+  { title: "5. Pangaea Continental Drift", mode: "pangaea", goal: "Drift the supercontinent into today's separate continents.", targetMin: 80, hint: "Increase elapsed millions of years past 80% (~200M yrs ago → today).", explain: "About 200 million years ago, Pangaea began splitting due to mantle convection currents beneath Earth's lithosphere." },
+  { title: "6. Complete Rock Cycle", mode: "rock_cycle", goal: "Advance heat, pressure, and weathering to transform Igneous → Sedimentary → Metamorphic rock.", targetMin: 85, hint: "Move the cycle slider past 85% to complete all three rock transformations.", explain: "Earth continuously recycles rock through melting, cooling, weathering, compaction, heat, and pressure." },
 ];
 
 export function TerraShiftGame({ onClose }: { onClose: () => void }) {
-  const [level, setLevel] = useState<number>(1);
-  const [gameXp, setGameXp] = useState<number>(0);
+  const [levelIdx, setLevelIdx] = useState(0);
+  const [power, setPower] = useState(20);
+  const [won, setWon] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [gameXp, setGameXp] = useState(0);
 
-  const cfg = LEVELS[level - 1];
+  const lvl = LEVELS[levelIdx];
+  const t = power / 100;
 
-  const [platePos, setPlatePos] = useState<number>(50); // 0 to 100 slider
-  const [isCompleted, setIsCompleted] = useState<boolean>(false);
-
-  const handleSliderChange = (val: number) => {
-    setPlatePos(val);
-    gameAudio.playPop();
-
-    let win = false;
-    if (cfg.boundaryType === "Pangaea") win = val >= 80;
-    if (cfg.boundaryType === "Divergent") win = val <= 20;
-    if (cfg.boundaryType === "Convergent") win = val >= 85;
-    if (cfg.boundaryType === "Transform") win = val >= 90;
-    if (cfg.boundaryType === "Volcano") win = val >= 75 && val <= 85;
-    if (cfg.boundaryType === "RockCycle") win = val >= 80;
-
-    if (win && !isCompleted) {
-      setIsCompleted(true);
-      setGameXp((prev) => prev + 25);
-      gameAudio.playSuccess();
-      gameAudio.playFanfare();
-      triggerConfetti();
-    }
+  const selectLevel = (idx: number) => {
+    const safe = Math.max(0, Math.min(LEVELS.length - 1, idx));
+    setLevelIdx(safe);
+    setPower(20);
+    setWon(false);
+    setFeedback(null);
   };
 
-  const resetLevel = () => {
-    setPlatePos(50);
-    setIsCompleted(false);
+  const verify = () => {
+    if (power >= lvl.targetMin) {
+      if (!won) setGameXp((x) => x + 35);
+      setWon(true);
+      setFeedback("Great! You triggered the geological transformation.");
+      gameAudio.playSuccess();
+      triggerConfetti();
+    } else {
+      gameAudio.playError();
+      setFeedback(`Not enough energy yet (${power}%). Push past ${lvl.targetMin}% and trigger again!`);
+    }
   };
 
   return (
     <GameShell
       metadata={terrashiftMetadata}
-      currentLevel={level}
+      currentLevel={levelIdx + 1}
       totalLevels={LEVELS.length}
       gameXp={gameXp}
-      hintText={cfg.hint}
-      explanationText={cfg.explanation}
-      onLevelChange={(lvl) => {
-        setLevel(lvl);
-        setIsCompleted(false);
-        setPlatePos(50);
-      }}
-      onRestartLevel={resetLevel}
+      hintText={lvl.hint}
+      explanationText={lvl.explain}
+      onLevelChange={(l) => selectLevel(l - 1)}
+      onRestartLevel={() => selectLevel(levelIdx)}
       onClose={onClose}
     >
-      <div className="w-full max-w-2xl flex flex-col items-center gap-6 p-4">
-        {/* Header */}
-        <div className="text-center space-y-1 bg-card/80 border border-orange-500/30 rounded-2xl p-4 w-full shadow-lg">
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-orange-400 bg-orange-500/10 px-3 py-1 rounded-full">
-            <Sparkles className="h-3.5 w-3.5" /> Stage: {cfg.title}
-          </div>
-          <p className="text-sm font-semibold text-foreground/90">{cfg.description}</p>
+      <div className="w-full max-w-2xl space-y-4">
+        <div className="text-center">
+          <h3 className="text-lg font-extrabold">{lvl.title}</h3>
+          <p className="text-xs text-muted-foreground">{lvl.goal}</p>
         </div>
 
-        {/* 2D Tectonic Viewport */}
-        <div className="relative w-full h-[250px] bg-slate-950 rounded-3xl border-2 border-orange-500/30 overflow-hidden shadow-2xl flex items-center justify-center p-6">
-          <svg className="w-full h-full" viewBox="0 0 500 220">
-            {/* Mantle Magma Base */}
-            <rect x="0" y="140" width="500" height="80" fill="#c2410c" />
+        <div className="rounded-3xl overflow-hidden border-2 border-white/60 dark:border-white/15 shadow-xl bg-sky-100">
+          <svg viewBox="0 0 460 230" className="w-full h-auto block">
+            <defs>
+              <linearGradient id="ts-sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#38bdf8" />
+                <stop offset="100%" stopColor="#e0f2fe" />
+              </linearGradient>
+              <linearGradient id="ts-magma" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#facc15" />
+                <stop offset="50%" stopColor="#f97316" />
+                <stop offset="100%" stopColor="#b91c1c" />
+              </linearGradient>
+            </defs>
 
-            {cfg.boundaryType === "Divergent" && (
+            <rect width="460" height="230" fill="url(#ts-sky)" />
+            {/* Mantle base */}
+            <rect y="160" width="460" height="70" fill="url(#ts-magma)" />
+
+            {lvl.mode === "divergent" && (
               <>
-                <rect x={100 - platePos} y="80" width="180" height="60" fill="#78350f" rx="6" />
-                <rect x={220 + platePos} y="80" width="180" height="60" fill="#78350f" rx="6" />
-                {platePos < 30 && (
-                  <path d="M 230 140 L 250 100 L 270 140 Z" fill="#f97316" className="animate-pulse" />
+                <rect x={0} y="105" width={230 - t * 65} height="60" fill="#0284c7" rx="4" />
+                <rect x={0} y="128" width={230 - t * 65} height="38" fill="#57534e" />
+                <rect x={230 + t * 65} y="105" width={230 - t * 65} height="60" fill="#0284c7" rx="4" />
+                <rect x={230 + t * 65} y="128" width={230 - t * 65} height="38" fill="#57534e" />
+                {/* Rising ridge magma */}
+                <polygon points={`${230 - t * 48},165 230,${160 - t * 52} ${230 + t * 48},165`} fill="#fb923c" />
+                <text x="100" y="152" fontSize="11" fontWeight="700" fill="#fff">← Plate A</text>
+                <text x="315" y="152" fontSize="11" fontWeight="700" fill="#fff">Plate B →</text>
+                <text x="230" y="88" textAnchor="middle" fontSize="11" fontWeight="800" fill="#0c4a6e">Mid-Ocean Ridge</text>
+              </>
+            )}
+
+            {lvl.mode === "convergent" && (
+              <>
+                <rect x={-10 + t * 42} y="126" width="240" height="42" fill="#78716c" />
+                <rect x={230 - t * 42} y="126" width="240" height="42" fill="#57534e" />
+                <polygon points={`${170},126 ${230},${126 - t * 76} ${290},126`} fill="#9ca3af" stroke="#44403c" strokeWidth="2" />
+                <polygon points={`${212},${126 - t * 52} 230,${126 - t * 76} ${248},${126 - t * 52}`} fill="#f8fafc" />
+                <text x="80" y="152" fontSize="11" fontWeight="700" fill="#fff">Plate A →</text>
+                <text x="330" y="152" fontSize="11" fontWeight="700" fill="#fff">← Plate B</text>
+                <text x="230" y="34" textAnchor="middle" fontSize="12" fontWeight="800" fill="#1e293b">Mountain Uplift: {Math.round(t * 8800)}m</text>
+              </>
+            )}
+
+            {lvl.mode === "volcano" && (
+              <>
+                <polygon points="105,165 205,78 255,78 355,165" fill="#44403c" />
+                <rect x="218" y={165 - t * 88} width="24" height={t * 92} fill="#f97316" />
+                <ellipse cx="230" cy="175" rx={32 + t * 35} ry={16 + t * 14} fill="#fde047" opacity="0.85" />
+                {t >= 0.72 && (
+                  <>
+                    <circle cx="230" cy={56 - (t - 0.7) * 80} r="18" fill="#64748b" opacity="0.7" />
+                    <circle cx="205" cy={64 - (t - 0.7) * 60} r="12" fill="#f97316" />
+                    <circle cx="258" cy={58 - (t - 0.7) * 70} r="11" fill="#facc15" />
+                  </>
                 )}
+                <text x="230" y="210" textAnchor="middle" fontSize="11" fontWeight="800" fill="#fff">Magma Pressure: {power}%</text>
               </>
             )}
 
-            {cfg.boundaryType === "Convergent" && (
+            {lvl.mode === "transform" && (
               <>
-                <rect x={50 + platePos * 0.8} y="80" width="180" height="60" fill="#78350f" rx="6" />
-                <rect x={270 - platePos * 0.8} y="80" width="180" height="60" fill="#78350f" rx="6" />
-                {platePos > 70 && (
-                  <polygon points="250,30 210,100 290,100" fill="#b45309" stroke="#f97316" strokeWidth="3" />
+                <rect x="18" y={92 - t * 32} width="198" height="72" rx="8" fill="#65a30d" stroke="#365314" strokeWidth="2.5" />
+                <rect x="244" y={92 + t * 32} width="198" height="72" rx="8" fill="#84cc16" stroke="#3f6212" strokeWidth="2.5" />
+                <line x1="230" y1="20" x2="230" y2="210" stroke="#dc2626" strokeWidth="3" strokeDasharray="6 4" />
+                {/* Seismic waves */}
+                {t > 0.35 && (
+                  <g fill="none" stroke="#ef4444" strokeWidth="2.5" opacity="0.75">
+                    <circle cx="230" cy="118" r={18 + t * 30} />
+                    <circle cx="230" cy="118" r={36 + t * 48} opacity="0.5" />
+                    <circle cx="230" cy="118" r={54 + t * 62} opacity="0.3" />
+                  </g>
                 )}
+                <text x="115" y={132 - t * 32} textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff">↑ North Slide</text>
+                <text x="342" y={132 + t * 32} textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff">South Slide ↓</text>
+                <text x="230" y="24" textAnchor="middle" fontSize="11" fontWeight="800" fill="#991b1b">Transform Fault Line</text>
               </>
             )}
 
-            {cfg.boundaryType === "Volcano" && (
+            {lvl.mode === "pangaea" && (
               <>
-                <polygon points="250,50 150,180 350,180" fill="#78350f" />
-                <circle cx="250" cy="50" r={platePos > 70 ? "25" : "10"} fill="#f97316" className="animate-ping" />
-              </>
-            )}
-
-            {cfg.boundaryType === "Pangaea" && (
-              <g transform="translate(250, 100)">
-                <ellipse cx="0" cy="0" rx={140 - platePos * 0.8} ry="60" fill="#15803d" />
-                <text x="0" y="5" textAnchor="middle" fill="#ffffff" fontSize="14" fontWeight="black">
-                  {platePos >= 80 ? "PANGAEA SUPERCONTINENT" : "Drifting Landmasses"}
+                <rect width="460" height="170" fill="#0369a1" />
+                {/* Americas */}
+                <path d="M120,45 Q150,40 160,72 Q145,105 162,140 Q135,148 122,115 Q105,82 120,45 Z" fill="#22c55e" stroke="#14532d" strokeWidth="2" transform={`translate(${55 - t * 80}, ${t * 4})`} />
+                {/* Eurasia */}
+                <path d="M195,38 Q275,28 310,60 Q290,92 238,88 Q200,82 195,38 Z" fill="#4ade80" stroke="#14532d" strokeWidth="2" transform={`translate(${-25 + t * 58}, ${-t * 6})`} />
+                {/* Africa */}
+                <path d="M192,86 Q238,84 246,120 Q222,154 202,135 Q182,112 192,86 Z" fill="#eab308" stroke="#713f12" strokeWidth="2" transform={`translate(${-20 + t * 32}, ${t * 10})`} />
+                {/* Australia */}
+                <ellipse cx={255 + t * 95} cy={132 + t * 8} rx="26" ry="16" fill="#fb923c" stroke="#7c2d12" strokeWidth="2" />
+                <text x="230" y="205" textAnchor="middle" fontSize="12" fontWeight="800" fill="#fff">
+                  {Math.round(200 - t * 200)} Million Years Ago
                 </text>
-              </g>
+              </>
+            )}
+
+            {lvl.mode === "rock_cycle" && (
+              <>
+                <rect width="460" height="175" fill="#1e293b" />
+                {/* Connecting arrows */}
+                <circle cx="230" cy="96" r="64" fill="none" stroke="#94a3b8" strokeWidth="3" strokeDasharray="8 6" />
+                {/* Igneous */}
+                <g transform="translate(230, 32)">
+                  <circle r={t < 0.35 ? 28 : 22} fill={t >= 0.15 ? "#f97316" : "#64748b"} stroke="#fff" strokeWidth="2.5" />
+                  <text y="4" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">Igneous</text>
+                </g>
+                {/* Sedimentary */}
+                <g transform="translate(292, 128)">
+                  <circle r={t >= 0.35 && t < 0.72 ? 28 : 22} fill={t >= 0.4 ? "#eab308" : "#64748b"} stroke="#fff" strokeWidth="2.5" />
+                  <text y="4" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">Sedimentary</text>
+                </g>
+                {/* Metamorphic */}
+                <g transform="translate(168, 128)">
+                  <circle r={t >= 0.72 ? 28 : 22} fill={t >= 0.75 ? "#a855f7" : "#64748b"} stroke="#fff" strokeWidth="2.5" />
+                  <text y="4" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">Metamorphic</text>
+                </g>
+                <text x="230" y="205" textAnchor="middle" fontSize="11" fontWeight="800" fill="#fff">
+                  Stage: {t < 0.4 ? "Cooling Magma → Igneous" : t < 0.75 ? "Weathering & Compaction → Sedimentary" : "Heat & Pressure → Metamorphic"}
+                </text>
+              </>
             )}
           </svg>
         </div>
 
-        {/* Tectonic Action Control Slider */}
-        <div className="w-full bg-card/80 border border-border/50 rounded-2xl p-4 space-y-3">
-          <label className="text-xs font-bold text-muted-foreground flex justify-between">
-            <span>Tectonic Plate Motion / Magma Pressure:</span>
-            <span className="text-orange-400 font-extrabold">{platePos}%</span>
-          </label>
+        <div className="bg-card/90 rounded-2xl p-4 border border-border/60 space-y-3">
+          <div className="flex justify-between text-xs font-bold">
+            <span>Tectonic Energy / Progress</span>
+            <span className="text-orange-600 dark:text-orange-400">{power}%</span>
+          </div>
           <input
             type="range"
-            min="0"
-            max="100"
-            value={platePos}
-            onChange={(e) => handleSliderChange(parseInt(e.target.value, 10))}
+            min={0}
+            max={100}
+            value={power}
+            onChange={(e) => { setPower(Number(e.target.value)); setFeedback(null); }}
             className="w-full accent-orange-500"
           />
-        </div>
-
-        {/* Completion Banner */}
-        {isCompleted && (
-          <div className="w-full bg-orange-500/20 border border-orange-500/50 rounded-2xl p-4 text-center space-y-3 animate-in fade-in zoom-in duration-300">
-            <div className="flex items-center justify-center gap-2 text-orange-400 font-extrabold text-lg">
-              <CheckCircle2 className="h-6 w-6" /> Earth Geological Process Verified! (+25 XP)
-            </div>
-            <p className="text-xs text-muted-foreground">{cfg.explanation}</p>
-            {level < LEVELS.length && (
-              <button
-                onClick={() => {
-                  setLevel((prev) => prev + 1);
-                  setIsCompleted(false);
-                  setPlatePos(50);
-                }}
-                className="bg-orange-500 hover:bg-orange-600 text-white font-bold px-6 py-2.5 rounded-xl text-sm transition shadow-lg inline-flex items-center gap-2"
-              >
-                Next Tectonic Stage <ArrowRight className="h-4 w-4" />
+          <div className="flex justify-center gap-3">
+            {!won ? (
+              <button type="button" onClick={verify} className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-600 text-white font-extrabold text-sm shadow-lg hover:scale-105 transition">
+                Trigger Geological Event
+              </button>
+            ) : (
+              <button type="button" onClick={() => selectLevel(levelIdx + 1)} className="px-6 py-2.5 rounded-2xl bg-emerald-500 text-white font-extrabold text-sm shadow-lg flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4" />
+                {levelIdx + 1 < LEVELS.length ? "Next Earth Event" : "Complete! Replay"}
+                <ArrowRight className="h-4 w-4" />
               </button>
             )}
           </div>
-        )}
+          {feedback && (
+            <p className={`text-center text-xs font-bold ${won ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+              {feedback}
+            </p>
+          )}
+        </div>
       </div>
     </GameShell>
   );

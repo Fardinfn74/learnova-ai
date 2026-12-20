@@ -18,7 +18,7 @@ export const Route = createFileRoute("/")({
 });
 
 const features = [
-  { icon: Video, title: "EduTube Learning Hub", desc: "Verified educator lectures. Strict AI guardrails block cringe & NSFW." },
+  { icon: Video, title: "LearnTube YouTube Hub", desc: "Strict educational YouTube only. Zero Shorts, zero cringe, zero NSFW." },
   { icon: GraduationCap, title: "Interactive Kids Courses", desc: "Abacus finger math, phonics, Bangla barnamala & coding." },
   { icon: Gamepad2, title: "Educational Mini-Games", desc: "Speed Math Sprint, word puzzles & mental flash challenges." },
   { icon: BookOpen, title: "Animated Library", desc: "Illustrated storybooks, workbooks & illustrated study notes." },
@@ -46,7 +46,7 @@ function Landing() {
     { label: "ABOUT", to: "/", hash: "about" },
     { label: "FEATURES", to: "/", hash: "features" },
     { label: "COURSES & GAMES", to: "/app/courses" },
-    { label: "EDUTUBE", to: "/app/videos" },
+    { label: "LEARNTUBE", to: "/app/videos" },
     { label: "PRICING", to: "/app/pricing" },
     { label: "DOCS", to: "/docs" },
     { label: "CREATED BY", to: "/created-by", color: "text-primary" },
@@ -208,7 +208,7 @@ function Landing() {
       <section id="features" className="mx-auto max-w-7xl px-6 py-20">
         <Reveal className="text-center mb-14">
           <h2 className="text-4xl md:text-5xl font-bold">Everything a learner needs.<br/><span className="gradient-text">Nothing they don't.</span></h2>
-          <p className="mt-4 text-muted-foreground max-w-2xl mx-auto">Ten features built around how students actually learn — from first concept to mock test.</p>
+          <p className="mt-4 text-muted-foreground max-w-2xl mx-auto">Thirteen tools built around how students actually learn — from first concept to mock test.</p>
         </Reveal>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {features.map((f, i) => (

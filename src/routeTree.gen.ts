@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CreatedByRouteImport } from './routes/created-by'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiVoiceRouteImport } from './routes/api/voice'
 import { Route as AppBadgesRouteImport } from './routes/app.badges'
 import { Route as AppBattleRouteImport } from './routes/app.battle'
@@ -33,6 +34,7 @@ import { Route as AppReviewRouteImport } from './routes/app.review'
 import { Route as AppRoomsRouteImport } from './routes/app.rooms'
 import { Route as AppStudioRouteImport } from './routes/app.studio'
 import { Route as AppVoiceRouteImport } from './routes/app.voice'
+import { Route as ApiAdminStatsRouteImport } from './routes/api/admin/stats'
 import { Route as AppRoomRoomIdRouteImport } from './routes/app.room.$roomId'
 import { Route as AppVideosIndexRouteImport } from './routes/app.videos.index'
 import { Route as AppVideosVideoIdRouteImport } from './routes/app.videos.$videoId'
@@ -65,6 +67,11 @@ const DocsRoute = DocsRouteImport.update({
 const ApiChatRoute = ApiChatRouteImport.update({
   id: '/api/chat',
   path: '/api/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiVoiceRoute = ApiVoiceRouteImport.update({
@@ -157,6 +164,11 @@ const AppVoiceRoute = AppVoiceRouteImport.update({
   path: '/voice',
   getParentRoute: () => AppRoute,
 } as any)
+const ApiAdminStatsRoute = ApiAdminStatsRouteImport.update({
+  id: '/api/admin/stats',
+  path: '/api/admin/stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRoomRoomIdRoute = AppRoomRoomIdRouteImport.update({
   id: '/room/$roomId',
   path: '/room/$roomId',
@@ -180,6 +192,7 @@ export interface FileRoutesByFullPath {
   '/created-by': typeof CreatedByRoute
   '/docs': typeof DocsRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/voice': typeof ApiVoiceRoute
   '/app/badges': typeof AppBadgesRoute
   '/app/battle': typeof AppBattleRoute
@@ -198,6 +211,7 @@ export interface FileRoutesByFullPath {
   '/app/rooms': typeof AppRoomsRoute
   '/app/studio': typeof AppStudioRoute
   '/app/voice': typeof AppVoiceRoute
+  '/api/admin/stats': typeof ApiAdminStatsRoute
   '/app/room/$roomId': typeof AppRoomRoomIdRoute
   '/app/videos/$videoId': typeof AppVideosVideoIdRoute
   '/app/videos/': typeof AppVideosIndexRoute
@@ -209,6 +223,7 @@ export interface FileRoutesByTo {
   '/created-by': typeof CreatedByRoute
   '/docs': typeof DocsRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/voice': typeof ApiVoiceRoute
   '/app/badges': typeof AppBadgesRoute
   '/app/battle': typeof AppBattleRoute
@@ -227,6 +242,7 @@ export interface FileRoutesByTo {
   '/app/rooms': typeof AppRoomsRoute
   '/app/studio': typeof AppStudioRoute
   '/app/voice': typeof AppVoiceRoute
+  '/api/admin/stats': typeof ApiAdminStatsRoute
   '/app/room/$roomId': typeof AppRoomRoomIdRoute
   '/app/videos/$videoId': typeof AppVideosVideoIdRoute
   '/app/videos': typeof AppVideosIndexRoute
@@ -239,6 +255,7 @@ export interface FileRoutesById {
   '/created-by': typeof CreatedByRoute
   '/docs': typeof DocsRoute
   '/api/chat': typeof ApiChatRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/voice': typeof ApiVoiceRoute
   '/app/badges': typeof AppBadgesRoute
   '/app/battle': typeof AppBattleRoute
@@ -257,6 +274,7 @@ export interface FileRoutesById {
   '/app/rooms': typeof AppRoomsRoute
   '/app/studio': typeof AppStudioRoute
   '/app/voice': typeof AppVoiceRoute
+  '/api/admin/stats': typeof ApiAdminStatsRoute
   '/app/room/$roomId': typeof AppRoomRoomIdRoute
   '/app/videos/$videoId': typeof AppVideosVideoIdRoute
   '/app/videos/': typeof AppVideosIndexRoute
@@ -270,6 +288,7 @@ export interface FileRouteTypes {
     | '/created-by'
     | '/docs'
     | '/api/chat'
+    | '/api/health'
     | '/api/voice'
     | '/app/badges'
     | '/app/battle'
@@ -288,6 +307,7 @@ export interface FileRouteTypes {
     | '/app/rooms'
     | '/app/studio'
     | '/app/voice'
+    | '/api/admin/stats'
     | '/app/room/$roomId'
     | '/app/videos/$videoId'
     | '/app/videos/'
@@ -299,6 +319,7 @@ export interface FileRouteTypes {
     | '/created-by'
     | '/docs'
     | '/api/chat'
+    | '/api/health'
     | '/api/voice'
     | '/app/badges'
     | '/app/battle'
@@ -317,6 +338,7 @@ export interface FileRouteTypes {
     | '/app/rooms'
     | '/app/studio'
     | '/app/voice'
+    | '/api/admin/stats'
     | '/app/room/$roomId'
     | '/app/videos/$videoId'
     | '/app/videos'
@@ -328,6 +350,7 @@ export interface FileRouteTypes {
     | '/created-by'
     | '/docs'
     | '/api/chat'
+    | '/api/health'
     | '/api/voice'
     | '/app/badges'
     | '/app/battle'
@@ -346,6 +369,7 @@ export interface FileRouteTypes {
     | '/app/rooms'
     | '/app/studio'
     | '/app/voice'
+    | '/api/admin/stats'
     | '/app/room/$roomId'
     | '/app/videos/$videoId'
     | '/app/videos/'
@@ -358,7 +382,9 @@ export interface RootRouteChildren {
   CreatedByRoute: typeof CreatedByRoute
   DocsRoute: typeof DocsRoute
   ApiChatRoute: typeof ApiChatRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiVoiceRoute: typeof ApiVoiceRoute
+  ApiAdminStatsRoute: typeof ApiAdminStatsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -403,6 +429,13 @@ declare module '@tanstack/react-router' {
       path: '/api/chat'
       fullPath: '/api/chat'
       preLoaderRoute: typeof ApiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/voice': {
@@ -531,6 +564,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVoiceRouteImport
       parentRoute: typeof AppRoute
     }
+    '/api/admin/stats': {
+      id: '/api/admin/stats'
+      path: '/api/admin/stats'
+      fullPath: '/api/admin/stats'
+      preLoaderRoute: typeof ApiAdminStatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app/room/$roomId': {
       id: '/app/room/$roomId'
       path: '/room/$roomId'
@@ -610,7 +650,9 @@ const rootRouteChildren: RootRouteChildren = {
   CreatedByRoute: CreatedByRoute,
   DocsRoute: DocsRoute,
   ApiChatRoute: ApiChatRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ApiVoiceRoute: ApiVoiceRoute,
+  ApiAdminStatsRoute: ApiAdminStatsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

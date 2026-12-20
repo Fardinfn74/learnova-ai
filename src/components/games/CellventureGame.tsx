@@ -1,271 +1,210 @@
 import { useState } from "react";
 import { GameShell } from "./GameShell";
 import { GameMetadata } from "./types";
-import { triggerConfetti } from "./confetti";
 import { gameAudio } from "./game-audio";
-import { Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
+import { triggerConfetti } from "./confetti";
+import { CheckCircle2, ArrowRight } from "lucide-react";
 
 export const cellventureMetadata: GameMetadata = {
   id: "cellventure",
-  title: "Cellventure 2D — Inside the Living Cell",
+  title: "Cellventure — Microscopy Lab",
   category: "Biology",
-  ageRange: "Grades 5–12 (Ages 10–18)",
-  icon: "🦠",
-  gradient: "bg-gradient-to-br from-rose-500 to-pink-700 text-white",
-  bgGlow: "rgba(244, 63, 94, 0.2)",
-  description: "Explore organelle microscopic functions and build functional plant and animal cells!",
+  ageRange: "Ages 9–16",
+  icon: "🧬",
+  gradient: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white",
+  bgGlow: "rgba(16, 185, 129, 0.25)",
+  description: "Assemble animal and plant cells inside a glowing microscope dish — choose the exact organelles required for each mission!",
   totalLevels: 6,
-  tags: ["Biology", "Cell Organelles", "Photosynthesis", "ATP Energy"],
+  tags: ["Biology", "Cells", "Organelles", "Microscopy"],
+  isKidsSpecial: false,
 };
 
-interface LevelConfig {
-  title: string;
-  organelleTarget: string;
-  description: string;
-  organellesNeeded: string[];
-  hint: string;
-  explanation: string;
-}
+type OrgId = "nucleus" | "mitochondria" | "ribosome" | "chloroplast" | "cellWall" | "vacuole";
 
-const LEVELS: LevelConfig[] = [
-  {
-    title: "Nucleus — The Command Center",
-    description: "Place the Nucleus at the core of the cell to store DNA genetic instructions.",
-    organelleTarget: "Nucleus",
-    organellesNeeded: ["Nucleus"],
-    hint: "Click Nucleus from the side panel to assemble it into the cell cytoplasm!",
-    explanation: "The Nucleus contains chromatin (DNA) and directs cellular metabolism, growth, and replication.",
-  },
-  {
-    title: "Mitochondria — Powerhouse of the Cell",
-    description: "Add Mitochondria organelles to convert glucose into cellular ATP energy.",
-    organelleTarget: "Mitochondria",
-    organellesNeeded: ["Nucleus", "Mitochondria"],
-    hint: "Click Mitochondria to generate ATP energy for cellular processes!",
-    explanation: "Mitochondria perform cellular respiration: Glucose + O₂ → ATP + CO₂ + H₂O.",
-  },
-  {
-    title: "Ribosomes & Endoplasmic Reticulum",
-    description: "Assemble Ribosomes to synthesize proteins required for cell growth.",
-    organelleTarget: "Ribosome",
-    organellesNeeded: ["Nucleus", "Mitochondria", "Ribosome"],
-    hint: "Attach Ribosomes around the Rough Endoplasmic Reticulum!",
-    explanation: "Ribosomes translate mRNA genetic codes into functional polypeptide protein chains.",
-  },
-  {
-    title: "Chloroplast — Plant Photosynthesis Factory",
-    description: "Add Chloroplasts to enable green plant cells to absorb sunlight and create sugar.",
-    organelleTarget: "Chloroplast",
-    organellesNeeded: ["Nucleus", "Mitochondria", "Ribosome", "Chloroplast"],
-    hint: "Place Chloroplasts to convert sunlight into glucose energy!",
-    explanation: "Chloroplasts contain green chlorophyll pigment that powers photosynthesis: CO₂ + H₂O + Light → Glucose + O₂.",
-  },
-  {
-    title: "Vacuole & Cell Wall Structural Assembly",
-    description: "Add the central rigid Vacuole and Plant Cell Wall for structural turgor pressure.",
-    organelleTarget: "CellWall",
-    organellesNeeded: ["Nucleus", "Mitochondria", "Ribosome", "Chloroplast", "CellWall"],
-    hint: "Add the outer Cell Wall to give the plant cell its rigid shape!",
-    explanation: "The cellulose cell wall and large central vacuole maintain plant turgidity and posture.",
-  },
-  {
-    title: "Complete Living Cell Organism",
-    description: "Finalize all organelle systems to power a fully functioning synthetic cell!",
-    organelleTarget: "Complete",
-    organellesNeeded: ["Nucleus", "Mitochondria", "Ribosome", "Chloroplast", "CellWall", "Golgi"],
-    hint: "Complete the Golgi Apparatus to package proteins for transport!",
-    explanation: "The Golgi apparatus sorts and packages proteins into vesicles for secretion or intracellular use.",
-  },
+const ORGANELLES: Record<OrgId, { label: string; color: string; role: string }> = {
+  nucleus: { label: "Nucleus", color: "#7c3aed", role: "Stores DNA and directs all cell activity." },
+  mitochondria: { label: "Mitochondria", color: "#f97316", role: "Powerhouse: turns glucose into ATP energy." },
+  ribosome: { label: "Ribosomes", color: "#0ea5e9", role: "Builds proteins from amino acids." },
+  chloroplast: { label: "Chloroplast", color: "#16a34a", role: "Captures sunlight for photosynthesis (plants only)." },
+  cellWall: { label: "Cell Wall", color: "#65a30d", role: "Rigid outer layer giving plant cells structure." },
+  vacuole: { label: "Central Vacuole", color: "#06b6d4", role: "Large water & nutrient storage sac in plants." },
+};
+
+type Level = { title: string; cellType: "animal" | "plant"; required: OrgId[]; goal: string; hint: string; explain: string };
+
+const LEVELS: Level[] = [
+  { title: "Control Center", cellType: "animal", required: ["nucleus"], goal: "Insert ONLY the organelle that stores DNA.", hint: "Choose the Nucleus and tap Check Cell.", explain: "The nucleus acts like the cell's library and command headquarters." },
+  { title: "Energy Factory", cellType: "animal", required: ["nucleus", "mitochondria"], goal: "Build a muscle cell ready to produce ATP energy.", hint: "Include Nucleus + Mitochondria (no plant organelles!).", explain: "Active muscle cells are packed with mitochondria to generate ATP." },
+  { title: "Protein Workshop", cellType: "animal", required: ["nucleus", "ribosome", "mitochondria"], goal: "Assemble a complete protein-making animal cell.", hint: "Select Nucleus, Ribosomes, and Mitochondria.", explain: "Ribosomes read instructions from the nucleus to assemble proteins." },
+  { title: "Solar Leaf Cell", cellType: "plant", required: ["nucleus", "chloroplast", "cellWall"], goal: "Equip a leaf cell for photosynthesis and strength.", hint: "Pick Nucleus, Chloroplast, and Cell Wall.", explain: "Chloroplasts absorb light while the cell wall protects the plant cell." },
+  { title: "Water Storage Cell", cellType: "plant", required: ["vacuole", "cellWall", "nucleus"], goal: "Build a turgid plant cell that stores water.", hint: "Select Central Vacuole, Cell Wall, and Nucleus!", explain: "The central vacuole presses against the cell wall to keep stems crisp and upright." },
+  { title: "Full Plant Cell", cellType: "plant", required: ["nucleus", "mitochondria", "ribosome", "chloroplast", "cellWall", "vacuole"], goal: "Complete a fully functioning plant cell!", hint: "Include all 6 organelles.", explain: "Plant cells still need mitochondria AND chloroplasts — chloroplasts make sugar, mitochondria burn it into ATP!" },
 ];
 
 export function CellventureGame({ onClose }: { onClose: () => void }) {
-  const [level, setLevel] = useState<number>(1);
-  const [gameXp, setGameXp] = useState<number>(0);
+  const [levelIdx, setLevelIdx] = useState(0);
+  const lvl = LEVELS[levelIdx];
+  const [selected, setSelected] = useState<OrgId[]>([]);
+  const [won, setWon] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [gameXp, setGameXp] = useState(0);
 
-  const cfg = LEVELS[level - 1];
+  const loadLevel = (idx: number) => {
+    const safe = Math.max(0, Math.min(LEVELS.length - 1, idx));
+    setLevelIdx(safe);
+    setSelected([]);
+    setWon(false);
+    setFeedback(null);
+  };
 
-  const [placedOrganelles, setPlacedOrganelles] = useState<string[]>([]);
-  const [isCompleted, setIsCompleted] = useState<boolean>(false);
-
-  const handlePlaceOrganelle = (org: string) => {
-    if (placedOrganelles.includes(org)) return;
-
+  const toggle = (id: OrgId) => {
+    if (won) return;
     gameAudio.playPop();
-    const updated = [...placedOrganelles, org];
-    setPlacedOrganelles(updated);
+    setFeedback(null);
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
 
-    // Check if level requirement satisfied
-    const req = cfg.organellesNeeded;
-    const satisfied = req.every((r) => updated.includes(r));
-
-    if (satisfied && !isCompleted) {
-      setIsCompleted(true);
-      setGameXp((prev) => prev + 25);
+  const verify = () => {
+    const missing = lvl.required.filter((id) => !selected.includes(id));
+    const extra = selected.filter((id) => !lvl.required.includes(id));
+    if (missing.length === 0 && extra.length === 0) {
+      setWon(true);
+      setGameXp((x) => x + 35);
+      setFeedback("Exact match! Specimen verified under the microscope.");
       gameAudio.playSuccess();
-      gameAudio.playFanfare();
       triggerConfetti();
+    } else {
+      gameAudio.playError();
+      const parts: string[] = [];
+      if (missing.length) parts.push(`Missing: ${missing.map((m) => ORGANELLES[m].label).join(", ")}`);
+      if (extra.length) parts.push(`Not needed: ${extra.map((e) => ORGANELLES[e].label).join(", ")}`);
+      setFeedback(parts.join(" · "));
     }
   };
 
-  const resetLevel = () => {
-    setPlacedOrganelles([]);
-    setIsCompleted(false);
-  };
+  const isPlant = lvl.cellType === "plant";
+  const has = (id: OrgId) => selected.includes(id);
 
   return (
     <GameShell
       metadata={cellventureMetadata}
-      currentLevel={level}
+      currentLevel={levelIdx + 1}
       totalLevels={LEVELS.length}
       gameXp={gameXp}
-      hintText={cfg.hint}
-      explanationText={cfg.explanation}
-      onLevelChange={(lvl) => {
-        setLevel(lvl);
-        setIsCompleted(false);
-        setPlacedOrganelles([]);
-      }}
-      onRestartLevel={resetLevel}
+      hintText={lvl.hint}
+      explanationText={lvl.explain}
+      onLevelChange={(l) => loadLevel(l - 1)}
+      onRestartLevel={() => loadLevel(levelIdx)}
       onClose={onClose}
     >
-      <div className="w-full max-w-2xl flex flex-col items-center gap-6 p-4">
-        {/* Header */}
-        <div className="text-center space-y-1 bg-card/80 border border-rose-500/30 rounded-2xl p-4 w-full shadow-lg">
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-rose-400 bg-rose-500/10 px-3 py-1 rounded-full">
-            <Sparkles className="h-3.5 w-3.5" /> Stage: {cfg.title}
+      <div className="w-full max-w-3xl grid md:grid-cols-[1fr_270px] gap-4 items-center">
+        {/* Microscope View */}
+        <div className="rounded-3xl bg-slate-950 p-4 border-4 border-emerald-500/40 shadow-2xl space-y-2">
+          <div className="flex justify-between text-[11px] font-bold text-emerald-300 px-2">
+            <span>{lvl.title}</span>
+            <span className="uppercase">{lvl.cellType} cell · 400×</span>
           </div>
-          <p className="text-sm font-semibold text-foreground/90">{cfg.description}</p>
-        </div>
+          <svg viewBox="0 0 320 240" className="w-full h-auto block">
+            <defs>
+              <radialGradient id="cv-cyto" cx="50%" cy="45%">
+                <stop offset="0%" stopColor={isPlant ? "#d9f99d" : "#bae6fd"} stopOpacity="0.9" />
+                <stop offset="100%" stopColor={isPlant ? "#4d7c0f" : "#0369a1"} stopOpacity="0.7" />
+              </radialGradient>
+            </defs>
+            <circle cx="160" cy="120" r="112" fill="#0f172a" stroke="#1e293b" strokeWidth="6" />
+            {/* Cell Wall / Membrane */}
+            {isPlant ? (
+              <rect x="64" y="42" width="192" height="156" rx="34" fill="url(#cv-cyto)" stroke={has("cellWall") ? "#84cc16" : "#64748b"} strokeWidth={has("cellWall") ? 12 : 3} />
+            ) : (
+              <ellipse cx="160" cy="120" rx="100" ry="78" fill="url(#cv-cyto)" stroke="#38bdf8" strokeWidth="4" />
+            )}
 
-        {/* 2D Cell Diagram Viewport */}
-        <div className="relative w-full h-[260px] bg-slate-950 rounded-3xl border-2 border-rose-500/30 overflow-hidden shadow-2xl flex items-center justify-center p-4">
-          <svg className="w-full h-full" viewBox="0 0 500 240">
-            {/* Cell Membrane & Cell Wall Outline */}
-            <rect
-              x="30"
-              y="20"
-              width="440"
-              height="200"
-              rx="60"
-              fill="rgba(244, 63, 94, 0.15)"
-              stroke={placedOrganelles.includes("CellWall") ? "#10b981" : "#f43f5e"}
-              strokeWidth={placedOrganelles.includes("CellWall") ? "10" : "5"}
-            />
-
-            {/* Cytoplasm label */}
-            <text x="50" y="45" fill="#94a3b8" fontSize="11" fontWeight="bold">
-              Cytosol Fluid
-            </text>
-
+            {/* Central Vacuole */}
+            {has("vacuole") && (
+              <g>
+                <ellipse cx="202" cy="126" rx="38" ry="44" fill="#22d3ee" opacity="0.72" stroke="#0891b2" strokeWidth="2.5" />
+                <text x="202" y="130" textAnchor="middle" fontSize="9" fontWeight="800" fill="#083344">Vacuole</text>
+              </g>
+            )}
             {/* Nucleus */}
-            {placedOrganelles.includes("Nucleus") && (
-              <g transform="translate(250, 120)">
-                <circle cx="0" cy="0" r="45" fill="#8b5cf6" opacity="0.8" />
-                <circle cx="0" cy="0" r="18" fill="#a855f7" />
-                <text x="0" y="4" textAnchor="middle" fill="#ffffff" fontSize="11" fontWeight="extrabold">
-                  Nucleus
-                </text>
+            {has("nucleus") && (
+              <g>
+                <circle cx="122" cy="108" r="28" fill="#7c3aed" stroke="#c4b5fd" strokeWidth="3" />
+                <circle cx="122" cy="108" r="10" fill="#4c1d95" />
+                <text x="122" y="148" textAnchor="middle" fontSize="9" fontWeight="800" fill="#1e1b4b">Nucleus</text>
               </g>
             )}
-
             {/* Mitochondria */}
-            {placedOrganelles.includes("Mitochondria") && (
-              <g transform="translate(120, 80)">
-                <ellipse cx="0" cy="0" rx="30" ry="16" fill="#ef4444" />
-                <path d="M -20 0 Q -10 -8 0 0 Q 10 8 20 0" fill="none" stroke="#ffffff" strokeWidth="2" />
-                <text x="0" y="4" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="bold">
-                  Mitochondria
-                </text>
+            {has("mitochondria") && (
+              <g transform="translate(158, 72) rotate(-18)">
+                <ellipse rx="22" ry="11" fill="#f97316" stroke="#ffedd5" strokeWidth="2" />
+                <path d="M-14,0 Q-7,-6 0,0 T14,0" fill="none" stroke="#ffedd5" strokeWidth="2" />
               </g>
             )}
-
-            {/* Ribosomes */}
-            {placedOrganelles.includes("Ribosome") && (
-              <g transform="translate(370, 80)">
-                <circle cx="-10" cy="0" r="6" fill="#f59e0b" />
-                <circle cx="10" cy="0" r="6" fill="#f59e0b" />
-                <circle cx="0" cy="10" r="6" fill="#f59e0b" />
-                <text x="0" y="-12" textAnchor="middle" fill="#f59e0b" fontSize="9" fontWeight="bold">
-                  Ribosomes
-                </text>
-              </g>
-            )}
-
             {/* Chloroplast */}
-            {placedOrganelles.includes("Chloroplast") && (
-              <g transform="translate(120, 160)">
-                <ellipse cx="0" cy="0" rx="32" ry="18" fill="#10b981" />
-                <circle cx="-12" cy="0" r="4" fill="#a7f3d0" />
-                <circle cx="0" cy="0" r="4" fill="#a7f3d0" />
-                <circle cx="12" cy="0" r="4" fill="#a7f3d0" />
-                <text x="0" y="4" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="bold">
-                  Chloroplast
-                </text>
+            {has("chloroplast") && (
+              <g>
+                <ellipse cx="118" cy="166" rx="20" ry="11" fill="#16a34a" stroke="#bbf7d0" strokeWidth="2" />
+                <line x1="106" y1="166" x2="130" y2="166" stroke="#bbf7d0" strokeWidth="2" />
+                <ellipse cx="195" cy="70" rx="18" ry="10" fill="#16a34a" stroke="#bbf7d0" strokeWidth="2" />
               </g>
             )}
-
-            {/* Golgi Apparatus */}
-            {placedOrganelles.includes("Golgi") && (
-              <g transform="translate(370, 160)">
-                <path d="M -25 -10 Q 0 -18 25 -10 M -25 0 Q 0 -8 25 0 M -25 10 Q 0 2 25 10" fill="none" stroke="#3b82f6" strokeWidth="4" strokeLinecap="round" />
-                <text x="0" y="22" textAnchor="middle" fill="#3b82f6" fontSize="9" fontWeight="bold">
-                  Golgi App
-                </text>
+            {/* Ribosomes */}
+            {has("ribosome") && (
+              <g fill="#0284c7" stroke="#e0f2fe" strokeWidth="1.2">
+                <circle cx="96" cy="76" r="4" />
+                <circle cx="145" cy="158" r="4" />
+                <circle cx="164" cy="138" r="4" />
+                <circle cx="102" cy="142" r="4" />
+                <circle cx="176" cy="176" r="4" />
               </g>
             )}
           </svg>
+          <p className="text-[11px] text-center text-slate-300">{lvl.goal}</p>
         </div>
 
-        {/* Organelle Selection Toolbar */}
-        <div className="w-full bg-card/80 border border-border/50 rounded-2xl p-4 space-y-3">
-          <p className="text-xs font-bold text-muted-foreground">Select and Install Organelle:</p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {[
-              { id: "Nucleus", label: "🧬 Nucleus", color: "bg-purple-500" },
-              { id: "Mitochondria", label: "⚡ Mitochondria", color: "bg-red-500" },
-              { id: "Ribosome", label: "🟡 Ribosome", color: "bg-amber-500" },
-              { id: "Chloroplast", label: "🌿 Chloroplast", color: "bg-emerald-500" },
-              { id: "CellWall", label: "🧱 Cell Wall", color: "bg-teal-500" },
-              { id: "Golgi", label: "📦 Golgi Body", color: "bg-blue-500" },
-            ].map((item) => {
-              const isInstalled = placedOrganelles.includes(item.id);
-
+        {/* Organelle Tray */}
+        <div className="bg-card/90 rounded-3xl p-4 border border-border/60 space-y-2.5 shadow-lg">
+          <div className="text-xs font-bold">Select organelles ({selected.length} chosen)</div>
+          <div className="space-y-1.5">
+            {(Object.keys(ORGANELLES) as OrgId[]).map((id) => {
+              const info = ORGANELLES[id];
+              const active = has(id);
               return (
                 <button
-                  key={item.id}
-                  onClick={() => handlePlaceOrganelle(item.id)}
-                  className={`py-2.5 px-3 rounded-xl font-bold text-xs transition flex items-center justify-between text-white shadow-sm ${
-                    item.color
-                  } ${isInstalled ? "ring-2 ring-white opacity-80" : "hover:scale-105"}`}
+                  key={id}
+                  type="button"
+                  onClick={() => toggle(id)}
+                  className={`w-full text-left p-2 rounded-xl border transition text-xs ${
+                    active ? "border-emerald-500 bg-emerald-500/15" : "border-border/60 hover:bg-muted/60"
+                  }`}
                 >
-                  <span>{item.label}</span>
-                  {isInstalled && <CheckCircle2 className="h-4 w-4 text-white" />}
+                  <div className="flex items-center gap-2 font-bold">
+                    <span className="h-3 w-3 rounded-full shrink-0" style={{ backgroundColor: info.color }} />
+                    <span>{info.label}</span>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground pl-5 leading-tight mt-0.5">{info.role}</p>
                 </button>
               );
             })}
           </div>
+          {!won ? (
+            <button type="button" onClick={verify} className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs shadow-md">
+              Verify Cell Structure
+            </button>
+          ) : (
+            <button type="button" onClick={() => loadLevel(levelIdx + 1)} className="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4" />
+              {levelIdx + 1 < LEVELS.length ? "Next Specimen" : "Replay"}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
+          {feedback && (
+            <p className={`text-[11px] font-bold text-center ${won ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+              {feedback}
+            </p>
+          )}
         </div>
-
-        {/* Completion Banner */}
-        {isCompleted && (
-          <div className="w-full bg-rose-500/20 border border-rose-500/50 rounded-2xl p-4 text-center space-y-3 animate-in fade-in zoom-in duration-300">
-            <div className="flex items-center justify-center gap-2 text-rose-400 font-extrabold text-lg">
-              <CheckCircle2 className="h-6 w-6" /> Organelle System Functional! (+25 XP)
-            </div>
-            <p className="text-xs text-muted-foreground">{cfg.explanation}</p>
-            {level < LEVELS.length && (
-              <button
-                onClick={() => {
-                  setLevel((prev) => prev + 1);
-                  setIsCompleted(false);
-                }}
-                className="bg-rose-500 hover:bg-rose-600 text-white font-bold px-6 py-2.5 rounded-xl text-sm transition shadow-lg inline-flex items-center gap-2"
-              >
-                Next Organelle Stage <ArrowRight className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-        )}
       </div>
     </GameShell>
   );

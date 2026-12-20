@@ -1,309 +1,215 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { GameShell } from "./GameShell";
 import { GameMetadata } from "./types";
-import { triggerConfetti } from "./confetti";
 import { gameAudio } from "./game-audio";
-import { Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
+import { triggerConfetti } from "./confetti";
+import { CheckCircle2, ArrowRight, RotateCcw } from "lucide-react";
 
 export const molecraftMetadata: GameMetadata = {
   id: "molecraft",
-  title: "MoleCraft 2D — Chemistry Bonding Lab",
+  title: "MoleCraft — Chemistry Bonding Lab",
   category: "Chemistry",
-  ageRange: "Grades 6–12 (Ages 11–18)",
+  ageRange: "Ages 10–17",
   icon: "🧪",
-  gradient: "bg-gradient-to-br from-emerald-500 to-teal-700 text-white",
-  bgGlow: "rgba(16, 185, 129, 0.2)",
-  description: "Drag and bond atoms by valence electrons to synthesize chemical molecules like Water, Methane, and Salt!",
+  gradient: "bg-gradient-to-br from-sky-500 to-indigo-600 text-white",
+  bgGlow: "rgba(56, 189, 248, 0.25)",
+  description: "Build real covalent molecules with accurate valency checks, single, double, and triple bonds — no fake H–H bonding allowed!",
   totalLevels: 6,
-  tags: ["Chemistry", "Molecules", "Valence", "Atoms"],
+  tags: ["Chemistry", "Bonds", "Molecules", "Valency"],
+  isKidsSpecial: false,
 };
 
-interface AtomType {
-  symbol: string;
+type AtomNode = { id: string; el: string; maxVal: number; x: number; y: number };
+type Bond = { a: string; b: string; order: number };
+type Level = {
+  formula: string;
   name: string;
-  color: string;
-  valency: number;
-}
-
-const ATOM_DEFS: Record<string, AtomType> = {
-  H: { symbol: "H", name: "Hydrogen", color: "#3b82f6", valency: 1 },
-  O: { symbol: "O", name: "Oxygen", color: "#ef4444", valency: 2 },
-  C: { symbol: "C", name: "Carbon", color: "#10b981", valency: 4 },
-  N: { symbol: "N", name: "Nitrogen", color: "#8b5cf6", valency: 3 },
-  Na: { symbol: "Na", name: "Sodium", color: "#f59e0b", valency: 1 },
-  Cl: { symbol: "Cl", name: "Chlorine", color: "#06b6d4", valency: 1 },
+  atoms: AtomNode[];
+  targetBonds: Record<string, number>; // key sorted "a-b" -> order
+  hint: string;
+  explain: string;
 };
 
-interface LevelConfig {
-  targetFormula: string;
-  targetName: string;
-  description: string;
-  requiredAtoms: { symbol: string; count: number }[];
-  hint: string;
-  explanation: string;
-}
+const CPK: Record<string, { fill: string; text: string }> = {
+  H: { fill: "#f8fafc", text: "#0f172a" },
+  O: { fill: "#ef4444", text: "#ffffff" },
+  C: { fill: "#334155", text: "#ffffff" },
+  N: { fill: "#3b82f6", text: "#ffffff" },
+};
 
-const LEVELS: LevelConfig[] = [
-  {
-    targetFormula: "H2",
-    targetName: "Hydrogen Gas",
-    description: "Connect 2 Hydrogen atoms to form a covalent single bond (H-H).",
-    requiredAtoms: [{ symbol: "H", count: 2 }],
-    hint: "Click two Hydrogen (H) atoms to bond them together!",
-    explanation: "Each Hydrogen atom shares 1 electron, forming a stable single covalent bond (H₂).",
-  },
-  {
-    targetFormula: "H2O",
-    targetName: "Water",
-    description: "Oxygen has 2 valence slots. Connect 1 Oxygen atom to 2 Hydrogen atoms.",
-    requiredAtoms: [
-      { symbol: "O", count: 1 },
-      { symbol: "H", count: 2 },
-    ],
-    hint: "Connect both Hydrogen atoms to the central Oxygen atom.",
-    explanation: "Oxygen needs 2 bonds to fill its outer electron shell, forming life-sustaining Water (H₂O)!",
-  },
-  {
-    targetFormula: "CO2",
-    targetName: "Carbon Dioxide",
-    description: "Carbon has 4 valence slots. Connect 1 Carbon atom to 2 Oxygen atoms.",
-    requiredAtoms: [
-      { symbol: "C", count: 1 },
-      { symbol: "O", count: 2 },
-    ],
-    hint: "Carbon sits in the middle and forms double bonds with both Oxygen atoms.",
-    explanation: "Carbon forms 2 double bonds with 2 Oxygen atoms, creating Carbon Dioxide (CO₂).",
-  },
-  {
-    targetFormula: "NH3",
-    targetName: "Ammonia",
-    description: "Nitrogen has 3 valence slots. Connect 1 Nitrogen atom to 3 Hydrogen atoms.",
-    requiredAtoms: [
-      { symbol: "N", count: 1 },
-      { symbol: "H", count: 3 },
-    ],
-    hint: "Attach 3 Hydrogen atoms around the single Nitrogen atom.",
-    explanation: "Nitrogen shares electrons with 3 Hydrogen atoms to form Ammonia (NH₃), essential for plant fertilizers!",
-  },
-  {
-    targetFormula: "CH4",
-    targetName: "Methane",
-    description: "Carbon has 4 valence slots. Connect 1 Carbon atom to 4 Hydrogen atoms.",
-    requiredAtoms: [
-      { symbol: "C", count: 1 },
-      { symbol: "H", count: 4 },
-    ],
-    hint: "Attach 4 Hydrogens on all 4 sides of the central Carbon atom.",
-    explanation: "Methane (CH₄) is a tetrahedral hydrocarbon and primary component of natural gas fuel.",
-  },
-  {
-    targetFormula: "NaCl",
-    targetName: "Table Salt (Sodium Chloride)",
-    description: "Form an ionic bond between 1 Sodium (Na) and 1 Chlorine (Cl) atom.",
-    requiredAtoms: [
-      { symbol: "Na", count: 1 },
-      { symbol: "Cl", count: 1 },
-    ],
-    hint: "Sodium donates 1 electron to Chlorine, creating an ionic bond (NaCl).",
-    explanation: "Sodium loses an electron to become Na⁺ and Chlorine gains it to become Cl⁻, forming crystal Table Salt!",
-  },
+const bondKey = (a: string, b: string) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+
+const LEVELS: Level[] = [
+  { formula: "H₂", name: "Hydrogen Gas", atoms: [{ id: "h1", el: "H", maxVal: 1, x: 130, y: 120 }, { id: "h2", el: "H", maxVal: 1, x: 270, y: 120 }], targetBonds: { "h1-h2": 1 }, hint: "Tap H then the other H to form 1 single covalent bond.", explain: "Each hydrogen atom shares 1 electron to fill its 1s shell (duet rule)." },
+  { formula: "H₂O", name: "Water", atoms: [{ id: "h1", el: "H", maxVal: 1, x: 105, y: 160 }, { id: "o1", el: "O", maxVal: 2, x: 200, y: 92 }, { id: "h2", el: "H", maxVal: 1, x: 295, y: 160 }], targetBonds: { "h1-o1": 1, "h2-o1": 1 }, hint: "Oxygen (valency 2) bonds to EACH Hydrogen — never bond H to H!", explain: "Water has two polar O–H single bonds in a bent 104.5° shape." },
+  { formula: "O₂", name: "Oxygen Gas", atoms: [{ id: "o1", el: "O", maxVal: 2, x: 130, y: 120 }, { id: "o2", el: "O", maxVal: 2, x: 270, y: 120 }], targetBonds: { "o1-o2": 2 }, hint: "Tap O ↔ O TWICE to create a double bond (O=O)!", explain: "Each oxygen shares 2 pairs of electrons (4 shared electrons) for an octet." },
+  { formula: "CO₂", name: "Carbon Dioxide", atoms: [{ id: "o1", el: "O", maxVal: 2, x: 85, y: 120 }, { id: "c1", el: "C", maxVal: 4, x: 200, y: 120 }, { id: "o2", el: "O", maxVal: 2, x: 315, y: 120 }], targetBonds: { "c1-o1": 2, "c1-o2": 2 }, hint: "Carbon (valency 4) needs a DOUBLE bond to each Oxygen: O=C=O.", explain: "Linear CO₂ uses two double bonds, satisfying every atom's octet." },
+  { formula: "NH₃", name: "Ammonia", atoms: [{ id: "n1", el: "N", maxVal: 3, x: 200, y: 80 }, { id: "h1", el: "H", maxVal: 1, x: 105, y: 170 }, { id: "h2", el: "H", maxVal: 1, x: 200, y: 185 }, { id: "h3", el: "H", maxVal: 1, x: 295, y: 170 }], targetBonds: { "h1-n1": 1, "h2-n1": 1, "h3-n1": 1 }, hint: "Connect each Hydrogen to the central Nitrogen (valency 3).", explain: "Nitrogen shares 3 electrons with hydrogens and keeps 1 lone pair." },
+  { formula: "CH₄", name: "Methane", atoms: [{ id: "c1", el: "C", maxVal: 4, x: 200, y: 120 }, { id: "h1", el: "H", maxVal: 1, x: 200, y: 42 }, { id: "h2", el: "H", maxVal: 1, x: 200, y: 198 }, { id: "h3", el: "H", maxVal: 1, x: 100, y: 120 }, { id: "h4", el: "H", maxVal: 1, x: 300, y: 120 }], targetBonds: { "c1-h1": 1, "c1-h2": 1, "c1-h3": 1, "c1-h4": 1 }, hint: "Bond all 4 Hydrogen atoms to Carbon in the center!", explain: "Methane forms 4 equivalent C–H single bonds (tetrahedral in 3D)." },
 ];
 
 export function MoleCraftGame({ onClose }: { onClose: () => void }) {
-  const [level, setLevel] = useState<number>(1);
-  const [gameXp, setGameXp] = useState<number>(0);
-  const [selectedAtoms, setSelectedAtoms] = useState<string[]>([]);
-  const [bonds, setBonds] = useState<[number, number][]>([]);
-  const [isCompleted, setIsCompleted] = useState<boolean>(false);
+  const [levelIdx, setLevelIdx] = useState(0);
+  const lvl = LEVELS[levelIdx];
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [bonds, setBonds] = useState<Bond[]>([]);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [won, setWon] = useState(false);
+  const [gameXp, setGameXp] = useState(0);
 
-  const cfg = LEVELS[level - 1];
+  const usedVal = (id: string, list = bonds) =>
+    list.reduce((s, b) => (b.a === id || b.b === id ? s + b.order : s), 0);
 
-  // Initialize pool of atoms for current level
-  const [atomPool, setAtomPool] = useState<
-    { id: number; symbol: string; x: number; y: number; bondedCount: number }[]
-  >([]);
-
-  useEffect(() => {
-    resetLevel();
-  }, [level]);
-
-  const resetLevel = () => {
-    const pool: { id: number; symbol: string; x: number; y: number; bondedCount: number }[] = [];
-    let idCounter = 0;
-
-    cfg.requiredAtoms.forEach((req) => {
-      for (let i = 0; i < req.count; i++) {
-        pool.push({
-          id: idCounter++,
-          symbol: req.symbol,
-          x: 100 + (idCounter * 120) % 500,
-          y: 120 + Math.floor(idCounter / 4) * 100,
-          bondedCount: 0,
-        });
-      }
-    });
-
-    setAtomPool(pool);
+  const loadLevel = (idx: number) => {
+    const safe = Math.max(0, Math.min(LEVELS.length - 1, idx));
+    setLevelIdx(safe);
+    setSelectedId(null);
     setBonds([]);
-    setSelectedAtoms([]);
-    setIsCompleted(false);
+    setFeedback(null);
+    setWon(false);
   };
 
-  const handleAtomClick = (atomId: number) => {
-    if (isCompleted) return;
+  const clickAtom = (atom: AtomNode) => {
+    if (won) return;
+    if (!selectedId) {
+      gameAudio.playPop();
+      setSelectedId(atom.id);
+      return;
+    }
+    if (selectedId === atom.id) {
+      setSelectedId(null);
+      return;
+    }
+    const other = lvl.atoms.find((a) => a.id === selectedId)!;
+    const key = bondKey(atom.id, other.id);
+    const existing = bonds.find((b) => bondKey(b.a, b.b) === key);
 
-    gameAudio.playPop();
-
-    if (selectedAtoms.includes(atomId.toString())) {
-      setSelectedAtoms([]);
+    if (usedVal(atom.id) >= atom.maxVal || usedVal(other.id) >= other.maxVal) {
+      gameAudio.playError();
+      setFeedback(`Valency full! ${usedVal(atom.id) >= atom.maxVal ? atom.el : other.el} cannot take another bond.`);
+      setSelectedId(null);
       return;
     }
 
-    if (selectedAtoms.length === 0) {
-      setSelectedAtoms([atomId.toString()]);
-    } else {
-      const atom1Id = parseInt(selectedAtoms[0], 10);
-      const atom2Id = atomId;
-
-      if (atom1Id === atom2Id) {
-        setSelectedAtoms([]);
-        return;
-      }
-
-      // Check if bond already exists
-      const exists = bonds.some(
-        ([a, b]) => (a === atom1Id && b === atom2Id) || (a === atom2Id && b === atom1Id)
-      );
-
-      if (!exists) {
-        const newBonds: [number, number][] = [...bonds, [atom1Id, atom2Id]];
-        setBonds(newBonds);
-        setSelectedAtoms([]);
-
-        // Update bonded counts
-        setAtomPool((prev) =>
-          prev.map((a) => {
-            if (a.id === atom1Id || a.id === atom2Id) {
-              return { ...a, bondedCount: a.bondedCount + 1 };
-            }
-            return a;
-          })
-        );
-
-        checkSolution(newBonds);
-      } else {
-        setSelectedAtoms([]);
-      }
-    }
+    const next = existing
+      ? bonds.map((b) => (bondKey(b.a, b.b) === key ? { ...b, order: b.order + 1 } : b))
+      : [...bonds, { a: other.id, b: atom.id, order: 1 }];
+    setBonds(next);
+    setSelectedId(null);
+    setFeedback(null);
+    gameAudio.playSparkle();
   };
 
-  const checkSolution = (currentBonds: [number, number][]) => {
-    // Total required bonds = total bonds needed for formula
-    let requiredBondsCount = 0;
-    if (cfg.targetFormula === "H2") requiredBondsCount = 1;
-    if (cfg.targetFormula === "H2O") requiredBondsCount = 2;
-    if (cfg.targetFormula === "CO2") requiredBondsCount = 2; // representation
-    if (cfg.targetFormula === "NH3") requiredBondsCount = 3;
-    if (cfg.targetFormula === "CH4") requiredBondsCount = 4;
-    if (cfg.targetFormula === "NaCl") requiredBondsCount = 1;
-
-    if (currentBonds.length >= requiredBondsCount) {
-      setIsCompleted(true);
-      setGameXp((prev) => prev + 25);
+  const verify = () => {
+    const actual: Record<string, number> = {};
+    for (const b of bonds) actual[bondKey(b.a, b.b)] = b.order;
+    const targetKeys = Object.keys(lvl.targetBonds);
+    const actualKeys = Object.keys(actual);
+    const exact =
+      targetKeys.length === actualKeys.length &&
+      targetKeys.every((k) => actual[k] === lvl.targetBonds[k]);
+    if (exact) {
+      setWon(true);
+      setGameXp((x) => x + 35);
+      setFeedback(`Perfect ${lvl.name} (${lvl.formula})!`);
       gameAudio.playSuccess();
-      gameAudio.playFanfare();
       triggerConfetti();
+    } else {
+      gameAudio.playError();
+      setFeedback("Not the right bond structure yet. Check valency numbers and double bonds!");
     }
   };
 
   return (
     <GameShell
       metadata={molecraftMetadata}
-      currentLevel={level}
+      currentLevel={levelIdx + 1}
       totalLevels={LEVELS.length}
       gameXp={gameXp}
-      hintText={cfg.hint}
-      explanationText={cfg.explanation}
-      onLevelChange={(lvl) => setLevel(lvl)}
-      onRestartLevel={resetLevel}
+      hintText={lvl.hint}
+      explanationText={lvl.explain}
+      onLevelChange={(l) => loadLevel(l - 1)}
+      onRestartLevel={() => loadLevel(levelIdx)}
       onClose={onClose}
     >
-      <div className="w-full max-w-2xl flex flex-col items-center gap-6 p-4">
-        {/* Molecule Target Header */}
-        <div className="text-center space-y-1 bg-card/80 border border-emerald-500/30 rounded-2xl p-4 w-full shadow-lg">
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-emerald-500 bg-emerald-500/10 px-3 py-1 rounded-full">
-            <Sparkles className="h-3.5 w-3.5" /> Target Formula: {cfg.targetFormula} ({cfg.targetName})
-          </div>
-          <p className="text-sm font-semibold text-foreground/90">{cfg.description}</p>
+      <div className="w-full max-w-2xl space-y-4">
+        <div className="text-center">
+          <h3 className="text-lg font-extrabold">Build {lvl.name} ({lvl.formula})</h3>
+          <p className="text-xs text-muted-foreground">Tap two atoms to bond them (tap the same pair again for double/triple bonds).</p>
         </div>
 
-        {/* Interactive Atom Canvas Workbench */}
-        <div className="relative w-full h-[280px] bg-slate-950/80 rounded-3xl border-2 border-emerald-500/30 overflow-hidden shadow-inner flex items-center justify-center p-6">
-          {/* Render Bond Lines */}
-          <svg className="absolute inset-0 w-full h-full pointer-events-none">
-            {bonds.map(([aId, bId], idx) => {
-              const atomA = atomPool.find((a) => a.id === aId);
-              const atomB = atomPool.find((a) => a.id === bId);
-              if (!atomA || !atomB) return null;
-
+        <div className="rounded-3xl bg-slate-950 border-2 border-sky-500/30 p-3 shadow-xl">
+          <svg viewBox="0 0 400 240" className="w-full h-auto block select-none">
+            {/* Bonds (supports single / double / triple!) */}
+            {bonds.map((b) => {
+              const a1 = lvl.atoms.find((x) => x.id === b.a)!;
+              const a2 = lvl.atoms.find((x) => x.id === b.b)!;
+              const dx = a2.x - a1.x;
+              const dy = a2.y - a1.y;
+              const len = Math.hypot(dx, dy) || 1;
+              const ox = (-dy / len) * 6;
+              const oy = (dx / len) * 6;
+              const offsets = b.order === 1 ? [0] : b.order === 2 ? [-1, 1] : [-1.4, 0, 1.4];
               return (
-                <line
-                  key={idx}
-                  x1={atomA.x}
-                  y1={atomA.y}
-                  x2={atomB.x}
-                  y2={atomB.y}
-                  stroke="#10b981"
-                  strokeWidth="6"
-                  strokeLinecap="round"
-                  className="animate-pulse"
-                />
+                <g key={bondKey(b.a, b.b)}>
+                  {offsets.map((k, idx) => (
+                    <line
+                      key={idx}
+                      x1={a1.x + ox * k}
+                      y1={a1.y + oy * k}
+                      x2={a2.x + ox * k}
+                      y2={a2.y + oy * k}
+                      stroke="#38bdf8"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                    />
+                  ))}
+                </g>
+              );
+            })}
+
+            {/* Glossy CPK Atoms */}
+            {lvl.atoms.map((a) => {
+              const cpk = CPK[a.el] ?? { fill: "#94a3b8", text: "#0f172a" };
+              const used = usedVal(a.id);
+              const sel = selectedId === a.id;
+              return (
+                <g key={a.id} transform={`translate(${a.x}, ${a.y})`} onClick={() => clickAtom(a)} className="cursor-pointer">
+                  {sel && <circle r="33" fill="none" stroke="#facc15" strokeWidth="3.5" className="animate-pulse" />}
+                  <circle r="26" fill={cpk.fill} stroke={used === a.maxVal ? "#10b981" : "#64748b"} strokeWidth="3" />
+                  <ellipse cx="-8" cy="-10" rx="7" ry="4" fill="#fff" opacity="0.35" transform="rotate(-25 -8 -10)" />
+                  <text y="6" textAnchor="middle" fontSize="18" fontWeight="900" fill={cpk.text}>{a.el}</text>
+                  <text y="42" textAnchor="middle" fontSize="10" fontWeight="700" fill={used === a.maxVal ? "#4ade80" : "#94a3b8"}>
+                    {used}/{a.maxVal} bonds
+                  </text>
+                </g>
               );
             })}
           </svg>
-
-          {/* Render Atoms */}
-          {atomPool.map((atom) => {
-            const def = ATOM_DEFS[atom.symbol];
-            const isSelected = selectedAtoms.includes(atom.id.toString());
-
-            return (
-              <button
-                key={atom.id}
-                onClick={() => handleAtomClick(atom.id)}
-                className={`absolute h-18 w-18 rounded-full font-black text-white text-xl flex flex-col items-center justify-center shadow-2xl transition-transform hover:scale-110 active:scale-95 ${
-                  isSelected ? "ring-4 ring-amber-400 scale-110 animate-bounce" : ""
-                }`}
-                style={{
-                  left: `${atom.x - 36}px`,
-                  top: `${atom.y - 36}px`,
-                  backgroundColor: def.color,
-                  boxShadow: `0 0 20px ${def.color}88`,
-                }}
-              >
-                <span>{atom.symbol}</span>
-                <span className="text-[10px] font-normal opacity-90">Val: {def.valency}</span>
-              </button>
-            );
-          })}
         </div>
 
-        {/* Completion Banner */}
-        {isCompleted && (
-          <div className="w-full bg-emerald-500/20 border border-emerald-500/50 rounded-2xl p-4 text-center space-y-3 animate-in fade-in zoom-in duration-300">
-            <div className="flex items-center justify-center gap-2 text-emerald-500 font-extrabold text-lg">
-              <CheckCircle2 className="h-6 w-6" /> Molecule Synthesized: {cfg.targetFormula}! (+25 XP)
-            </div>
-            <p className="text-xs text-muted-foreground">{cfg.explanation}</p>
-            {level < LEVELS.length && (
-              <button
-                onClick={() => setLevel((prev) => prev + 1)}
-                className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-6 py-2.5 rounded-xl text-sm transition shadow-lg inline-flex items-center gap-2"
-              >
-                Next Molecule <ArrowRight className="h-4 w-4" />
+        <div className="flex items-center justify-center gap-3">
+          {!won ? (
+            <>
+              <button type="button" onClick={verify} className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-extrabold text-sm shadow-lg hover:scale-105 transition">
+                Check Molecule
               </button>
-            )}
-          </div>
+              <button type="button" onClick={() => { setBonds([]); setSelectedId(null); setFeedback(null); }} className="px-4 py-2.5 rounded-2xl bg-muted font-bold text-xs flex items-center gap-1.5">
+                <RotateCcw className="h-3.5 w-3.5" /> Clear Bonds
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => loadLevel(levelIdx + 1)} className="px-6 py-2.5 rounded-2xl bg-emerald-500 text-white font-extrabold text-sm shadow-lg flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4" />
+              {levelIdx + 1 < LEVELS.length ? "Next Molecule" : "Replay"}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+        {feedback && (
+          <p className={`text-center text-xs font-bold ${won ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+            {feedback}
+          </p>
         )}
       </div>
     </GameShell>

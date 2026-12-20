@@ -2,6 +2,7 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import { generateText, streamText, type LanguageModel } from "ai";
 import { AI_BUDGETS, type AiBudgetKey } from "./ai-budget";
+import { recordAiTelemetry } from "./telemetry.server";
 
 /* ── API key pools (comma-separated in .env) ───────────────────────── */
 
@@ -315,17 +316,57 @@ export async function generateTextWithFailover(
   }
 
   let lastError: unknown;
+  const startedAt = Date.now();
+  let attempts = 0;
   for (const { id, model } of chain) {
+    attempts += 1;
     try {
-      return await generateText({ ...request, model } as GenerateTextParams);
+      const result = await generateText({ ...request, model } as GenerateTextParams);
+      const [provider] = id.split(":");
+      recordAiTelemetry({
+        task: budget ?? (vision ? "vision" : "text"),
+        provider: provider || "unknown",
+        model: id,
+        latencyMs: Date.now() - startedAt,
+        ok: true,
+        failoverUsed: attempts > 1,
+        piiRedactedCount: 0,
+        inputChars: typeof rest.prompt === "string" ? rest.prompt.length : 0,
+        outputChars: result.text?.length ?? 0,
+      });
+      return result;
     } catch (error) {
       lastError = error;
       const msg = error instanceof Error ? error.message : String(error);
       console.warn(`[ai-gateway] ${id} failed:`, msg);
-      if (!isRetryableError(error)) throw error;
+      if (!isRetryableError(error)) {
+        recordAiTelemetry({
+          task: budget ?? (vision ? "vision" : "text"),
+          provider: id.split(":")[0] || "unknown",
+          model: id,
+          latencyMs: Date.now() - startedAt,
+          ok: false,
+          failoverUsed: attempts > 1,
+          piiRedactedCount: 0,
+          inputChars: typeof rest.prompt === "string" ? rest.prompt.length : 0,
+          outputChars: 0,
+        });
+        throw error;
+      }
     }
   }
 
+  recordAiTelemetry({
+    task: budget ?? (vision ? "vision" : "text"),
+    provider: "none",
+    model: "all_failed",
+    latencyMs: Date.now() - startedAt,
+    ok: false,
+    failoverUsed: attempts > 1,
+    piiRedactedCount: 0,
+    inputChars: typeof rest.prompt === "string" ? rest.prompt.length : 0,
+    outputChars: 0,
+  });
   throw lastError instanceof Error ? lastError : new Error("All AI providers failed");
 }
 

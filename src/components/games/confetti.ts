@@ -48,7 +48,7 @@ export function triggerConfetti() {
     });
   }
 
-  let startTime = Date.now();
+  const startTime = Date.now();
 
   function animate() {
     const elapsed = Date.now() - startTime;

@@ -6,7 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getProfile } from "@/lib/learnova.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { Nova } from "@/components/Nova";
-import { MessageSquare, Target, FileText, Trophy, LogOut, Sparkles, Home, Mic, Code2, GraduationCap, BookOpen, Gamepad2, CreditCard, ShieldCheck, Video } from "lucide-react";
+import { MessageSquare, Target, FileText, Trophy, LogOut, Sparkles, Home, Mic, Code2, GraduationCap, BookOpen, Gamepad2, CreditCard, ShieldCheck, Video, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { isDemoActive, clearDemoTrial, getDemoDaysRemaining, DEMO_USER_PROFILE } from "@/lib/demo-mode";
@@ -22,6 +22,7 @@ function AppLayout() {
   const fetchProfile = useServerFn(getProfile);
 
   const [demoActive, setDemoActive] = useState(() => isDemoActive());
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     const active = isDemoActive();
@@ -54,11 +55,11 @@ function AppLayout() {
 
   const nav_items = [
     { to: "/app/dashboard", icon: Home, label: "Dashboard" },
-    { to: "/app/courses", icon: GraduationCap, label: "Courses" },
-    { to: "/app/videos", icon: Video, label: "EduTube Videos" },
-    { to: "/app/library", icon: BookOpen, label: "Library" },
+    { to: "/app/videos", icon: Video, label: "LearnTube" },
     { to: "/app/games", icon: Gamepad2, label: "Games" },
     { to: "/app/chat", icon: MessageSquare, label: "Chat with Nova" },
+    { to: "/app/courses", icon: GraduationCap, label: "Courses" },
+    { to: "/app/library", icon: BookOpen, label: "Library" },
     { to: "/app/voice", icon: Mic, label: "Voice with Nova" },
     { to: "/app/draw", icon: Sparkles, label: "Draw to Learn" },
     { to: "/app/podcast", icon: Mic, label: "Audio Podcast" },
@@ -70,6 +71,7 @@ function AppLayout() {
     { to: "/app/badges", icon: Trophy, label: "Badges" },
     { to: "/app/pricing", icon: CreditCard, label: "Pricing & Plans" },
   ];
+  const primaryMobileNav = nav_items.slice(0, 4);
 
   return (
     <div className="min-h-screen flex">
@@ -153,23 +155,64 @@ function AppLayout() {
         </div>
       </main>
 
-      {/* Mobile Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 glass border-t border-border/40 backdrop-blur-xl">
-        <div className="flex items-center justify-around p-2 overflow-x-auto no-scrollbar">
-          {nav_items.map(i => {
+      {/* Mobile Bottom Navigation (4 core + More drawer) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 glass border-t border-border/40 backdrop-blur-xl" aria-label="Primary navigation">
+        <div className="grid grid-cols-5 p-1.5">
+          {primaryMobileNav.map(i => {
             const active = loc.pathname.startsWith(i.to);
             return (
-              <Link key={i.to} to={i.to} className={cn(
-                "flex flex-col items-center gap-1 p-2 rounded-xl text-[10px] font-medium transition shrink-0 min-w-[70px]",
-                active ? "text-primary" : "text-muted-foreground hover:text-foreground"
+              <Link key={i.to} to={i.to} aria-current={active ? "page" : undefined} className={cn(
+                "flex flex-col items-center gap-1 py-2 px-1 rounded-xl text-[11px] font-medium transition min-h-[48px] justify-center",
+                active ? "text-primary bg-primary/10" : "text-muted-foreground hover:text-foreground"
               )}>
-                <i.icon className={cn("h-5 w-5", active && "text-primary")} />
+                <i.icon className="h-5 w-5" aria-hidden />
                 <span className="truncate max-w-[64px]">{i.label.replace("with Nova", "").trim()}</span>
               </Link>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            aria-label="More navigation items"
+            className="flex flex-col items-center gap-1 py-2 px-1 rounded-xl text-[11px] font-medium text-muted-foreground hover:text-foreground min-h-[48px] justify-center"
+          >
+            <Menu className="h-5 w-5" aria-hidden />
+            <span>More</span>
+          </button>
         </div>
       </nav>
+
+      {moreOpen && (
+        <div className="md:hidden fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm flex items-end" onClick={() => setMoreOpen(false)}>
+          <div className="w-full max-h-[75vh] overflow-y-auto rounded-t-3xl bg-background border-t border-border p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-base">All tools</h2>
+              <button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu" className="p-2 rounded-xl hover:bg-muted">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {nav_items.map((i) => {
+                const active = loc.pathname.startsWith(i.to);
+                return (
+                  <Link
+                    key={i.to}
+                    to={i.to}
+                    onClick={() => setMoreOpen(false)}
+                    className={cn(
+                      "flex flex-col items-center gap-1.5 p-3 rounded-2xl border text-xs font-medium text-center",
+                      active ? "border-primary bg-primary/10 text-primary" : "border-border/60 hover:bg-muted",
+                    )}
+                  >
+                    <i.icon className="h-5 w-5" aria-hidden />
+                    <span className="leading-tight">{i.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

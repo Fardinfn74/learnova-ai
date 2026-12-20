@@ -21,7 +21,8 @@ import { cn } from "@/lib/utils";
 import { Nova } from "@/components/Nova";
 import { toast } from "sonner";
 import { useServerFn } from "@tanstack/react-start";
-import { awardXp } from "@/lib/learnova.functions";
+import { useQueryClient } from "@tanstack/react-query";
+import { explainCodeError, runCode as runCodeServer } from "@/lib/learn-ai.functions";
 
 export const Route = createFileRoute("/app/code-lab")({
   component: CodeLabPage,
@@ -42,7 +43,9 @@ function CodeLabPage() {
   const [isRunning, setIsRunning] = useState(false);
   const [novaFeedback, setNovaFeedback] = useState<string | null>(null);
   const [isNovaThinking, setIsNovaThinking] = useState(false);
-  const awardXpFn = useServerFn(awardXp);
+  const runServer = useServerFn(runCodeServer);
+  const explainServer = useServerFn(explainCodeError);
+  const qc = useQueryClient();
   const { theme } = useTheme();
 
   const runCode = async () => {
@@ -52,36 +55,21 @@ function CodeLabPage() {
     setNovaFeedback(null);
 
     try {
-      // Migrated to Wandbox API as Piston is now restricted
-      const response = await fetch("https://wandbox.org/api/compile.json", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          compiler: "gcc-head",
-          code: code,
-          save: false,
-        }),
-      });
-
-      const data = await response.json();
-
-      if (data.program_message || data.program_output || data.program_error || data.compiler_error) {
-        if (data.compiler_error || data.program_error) {
-          const errText = data.compiler_error || data.program_error;
-          setError(errText);
-          askNovaForHelp(code, errText);
-        } else {
-          setOutput(data.program_output || data.program_message || "(Success: No output)");
-          if (code !== C_STARTER) {
-             awardXpFn({ amount: 15, reason: "Executed perfect C code" });
-             toast.success("Correct! +15 XP earned.");
-          }
+      const res = await runServer({ data: { source: code, isStarter: code.trim() === C_STARTER.trim() } });
+      if (res.ok) {
+        setOutput(res.stdout || "(Success: No output)");
+        if (res.xp_awarded > 0) {
+          toast.success(`Code ran cleanly! +${res.xp_awarded} XP earned.`);
+          qc.invalidateQueries({ queryKey: ["profile"] });
+          qc.invalidateQueries({ queryKey: ["xp"] });
         }
       } else {
-         setError("Unknown execution error occurred.");
+        const errText = res.compilerError || res.stderr || "Compilation or runtime error.";
+        setError(errText);
+        void askNovaForHelp(code, errText);
       }
     } catch (err) {
-      setError("Failed to connect to the execution server. Please check your internet.");
+      setError(err instanceof Error ? err.message : "Failed to run code. Sign in to use the server sandbox.");
     } finally {
       setIsRunning(false);
     }
@@ -90,57 +78,12 @@ function CodeLabPage() {
   const askNovaForHelp = async (sourceCode: string, compilationError: string) => {
     setIsNovaThinking(true);
     try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        body: JSON.stringify({
-          messages: [
-            {
-              role: "user",
-              content: `I am writing C code in the LEARNOVA Code Lab and I got an error.
-
-              SOURCE CODE:
-              \`\`\`c
-              ${sourceCode}
-              \`\`\`
-
-              ERROR:
-              \`\`\`
-              ${compilationError}
-              \`\`\`
-
-              Can you explain what went wrong and how I can fix it? Keep it short and encouraging like a personal tutor.`
-            }
-          ]
-        })
+      const feedback = await explainServer({
+        data: { source: sourceCode, error: compilationError, language: "english" },
       });
-
-      if (!response.ok) throw new Error();
-
-      // Since our /api/chat returns a stream, we'll handle it simply for this UI
-      const reader = response.body?.getReader();
-      const decoder = new TextDecoder();
-      let fullText = "";
-
-      if (reader) {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value);
-          // Parse the UI stream chunks
-          const lines = chunk.split('\n');
-          for (const line of lines) {
-            if (line.startsWith('2:')) { // 2 is text-delta in our stream format
-                try {
-                    const delta = JSON.parse(line.slice(2));
-                    fullText += delta;
-                    setNovaFeedback(fullText);
-                } catch {}
-            }
-          }
-        }
-      }
-    } catch (err) {
-      setNovaFeedback("I'm sorry, I couldn't analyze the error right now. Check your syntax or try again!");
+      setNovaFeedback(feedback);
+    } catch {
+      setNovaFeedback("I couldn't analyze the error right now. Check your syntax (semicolons, headers, braces) and try again!");
     } finally {
       setIsNovaThinking(false);
     }

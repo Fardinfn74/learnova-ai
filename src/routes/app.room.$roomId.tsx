@@ -3,7 +3,8 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 import { useServerFn } from "@tanstack/react-start";
-import { triggerNovaInRoom } from "@/lib/learn-ai.functions";
+import { sendRoomMessage as sendRoomMsgServer, triggerNovaInRoom } from "@/lib/learn-ai.functions";
+import { toast } from "sonner";
 import { Nova } from "@/components/Nova";
 import { Send, Users, User, Loader2, LogOut, Trash2 } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
@@ -19,6 +20,7 @@ function RoomPage() {
   const nav = useNavigate();
   const { user } = useAuth();
   const triggerNova = useServerFn(triggerNovaInRoom);
+  const sendMsgServer = useServerFn(sendRoomMsgServer);
   
   const [room, setRoom] = useState<Room | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -96,21 +98,14 @@ function RoomPage() {
     setInput("");
     setSending(true);
 
-    // 1. Insert user message
-    const { error } = await supabase.from("study_messages").insert({
-      room_id: roomId,
-      user_id: user.id,
-      content: text,
-      is_nova: false
-    });
-
-    if (!error && text.toLowerCase().includes("@nova")) {
-      // 2. Trigger Nova to read the chat and reply
-      try {
+    try {
+      await sendMsgServer({ data: { roomId, content: text } });
+      if (text.toLowerCase().includes("@nova")) {
         await triggerNova({ data: { roomId } });
-      } catch (err) {
-        console.error("Failed to trigger Nova", err);
       }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to send message");
+      setInput(text);
     }
 
     setSending(false);

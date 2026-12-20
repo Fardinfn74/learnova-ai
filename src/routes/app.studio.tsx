@@ -123,6 +123,7 @@ function Uploader({ onUploaded }: { onUploaded: () => void }) {
 }
 
 function StudioPage() {
+  const isDemo = isDemoActive();
   const qc = useQueryClient();
   const fetchStatus = useServerFn(getCreatorStatus);
   const fetchMine = useServerFn(listMyVideos);
@@ -168,7 +169,7 @@ function StudioPage() {
                   return (
                     <li key={v.id} className="py-3 flex flex-wrap items-center gap-3 justify-between">
                       <div className="min-w-0">
-                        <Link to="/app/videos/$videoId" params={{ videoId: v.id }} className="font-medium hover:text-primary truncate block">{v.title}</Link>
+                        <Link to="/app/videos/$videoId" params={{ videoId: v.id }} search={{ title: v.title, channel: undefined, subject: v.subject }} className="font-medium hover:text-primary truncate block">{v.title}</Link>
                         <div className="text-xs text-muted-foreground">{SUBJECT_LABEL[v.subject]} · {fmtDuration(v.duration_seconds) || "—"} · {v.view_count} views</div>
                         {v.rejection_reason && <div className="text-xs text-destructive mt-1">Reason: {v.rejection_reason}</div>}
                       </div>

@@ -10,6 +10,7 @@ import { admin, adminConfigured, adminRpc, grantXp, userRpc } from "./db.server"
 import { filterByAgreement, stripKeys, verifierPrompt, type QuizQuestion } from "./quiz-verify";
 import { runCSource } from "./code-run.server";
 import { sampleTranscript } from "./video-moderation";
+import { redactPii } from "./pii-redact";
 
 type Ctx = { userId: string; isAnonymous: boolean };
 const guard = (ctx: Ctx, policy: PolicyName) => enforce(ctx.userId, ctx.isAnonymous, policy);
@@ -159,7 +160,7 @@ export const summarizeNote = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     await guard(context, "summarize");
     assertSafe(data.text);
-    const material = truncateMaterial(data.text, 10_000);
+    const material = redactPii(truncateMaterial(data.text, 10_000)).text;
 
     const { experimental_output: output } = await generateTextWithFailover({
       tier: "fast",
@@ -248,7 +249,7 @@ export const generatePodcast = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await guard(context, "podcast");
     assertSafe(data.text);
-    const material = truncateMaterial(data.text, 12_000);
+    const material = redactPii(truncateMaterial(data.text, 12_000)).text;
     const { experimental_output: output } = await generateTextWithFailover({
       tier: "quality",
       budget: "podcast",
@@ -408,17 +409,19 @@ export const explainCodeError = createServerFn({ method: "POST" })
 
 export const createBattleQuestions = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((d: { topic: string }) => z.object({
-    topic: z.string().min(2).max(100),
-  }).parse(d))
-  .handler(async ({ data }) => {
+  .inputValidator((d: unknown) =>
+    z.object({ topic: z.string().min(2).max(100) }).parse(d),
+  )
+  .handler(async ({ context, data }) => {
+    await guard(context, "battle");
+    assertSafe(data.topic);
     const { experimental_output: output } = await generateTextWithFailover({
       tier: "fast",
       budget: "battle",
       system: NOVA_TASK_SYSTEM,
       experimental_output: Output.object({ schema: QuizSchema }),
-      prompt: `5-question battle quiz on "${data.topic}". 4 options each, correct_index 0-3, brief explanation.`,
+      prompt: `5-question battle quiz on "${redactPii(data.topic).text}". 4 options each, correct_index 0-3, brief explanation.`,
     });
-
-    return output.questions;
+    const { kept } = await verifyQuestions(output.questions);
+    return kept;
   });

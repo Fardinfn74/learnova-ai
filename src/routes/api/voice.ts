@@ -5,6 +5,8 @@ import { requireUser, clientIp, validateMessages, logEvent } from "@/lib/api-gua
 import { detectBangla, moderate, SAFETY_REPLIES } from "@/lib/moderation-rules";
 import { enforce, RateLimitError } from "@/lib/guard.server";
 import { grantXp } from "@/lib/db.server";
+import { redactPii } from "@/lib/pii-redact";
+import { recordAiTelemetry } from "@/lib/telemetry.server";
 
 const SECURITY_HEADERS = { "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" };
 
@@ -48,7 +50,15 @@ export const Route = createFileRoute("/api/voice")({
         if (!hasAnyAiKey()) return new Response("Missing AI API keys", { status: 500 });
 
         const isBangla = lang === "bn-BD" || detectBangla(lastText);
-        const history = compressConversationHistory(messages, "voice");
+        let piiRedactedCount = 0;
+        const sanitized = messages.map((m) => {
+          if (m.role !== "user") return m;
+          const red = redactPii(m.content || "");
+          piiRedactedCount += red.redactedCount;
+          return red.redactedCount ? { ...m, content: red.text } : m;
+        });
+        const history = compressConversationHistory(sanitized, "voice");
+        const startedAt = Date.now();
 
         try {
           const { text } = await generateTextWithFailover({
@@ -58,6 +68,19 @@ export const Route = createFileRoute("/api/voice")({
             messages: history.map((m) => ({ role: m.role as "user" | "assistant", content: m.content || "" })),
             maxRetries: 0,
           });
+          if (piiRedactedCount > 0) {
+            recordAiTelemetry({
+              task: "voice_pii_guard",
+              provider: "local",
+              model: "pii-redact-v1",
+              latencyMs: Date.now() - startedAt,
+              ok: true,
+              failoverUsed: false,
+              piiRedactedCount,
+              inputChars: lastText.length,
+              outputChars: text.length,
+            });
+          }
           void grantXp(auth.userId, "voice_reply");
           return Response.json({ reply: text }, { headers: SECURITY_HEADERS });
         } catch (e: unknown) {

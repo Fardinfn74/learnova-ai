@@ -7,6 +7,9 @@ import { requireUser, clientIp, validateMessages, logEvent } from "@/lib/api-gua
 import { detectBangla, moderate, SAFETY_REPLIES } from "@/lib/moderation-rules";
 import { enforce, RateLimitError } from "@/lib/guard.server";
 import { grantXp } from "@/lib/db.server";
+import { redactPii } from "@/lib/pii-redact";
+import { CORE_CURRICULUM_CHUNKS, retrieveRelevantChunks } from "@/lib/rag.server";
+import { recordAiTelemetry } from "@/lib/telemetry.server";
 
 const jsonError = (status: number, error: string, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify({ error }), { status, headers: { "Content-Type": "application/json", ...headers } });
@@ -88,15 +91,40 @@ export const Route = createFileRoute("/api/chat")({
         if (!hasAnyAiKey()) return jsonError(500, "AI not configured on server.");
 
         const isBangla = detectBangla(lastText);
+        const startedAt = Date.now();
+        let totalRedacted = 0;
 
         try {
-          const history = compressConversationHistory(normalizeMessages(messages), "chat");
+          const sanitizedMessages = normalizeMessages(messages).map((m) => {
+            if (m.role !== "user") return m;
+            const red = redactPii(messageText(m));
+            totalRedacted += red.redactedCount;
+            if (!red.redactedCount) return m;
+            return { ...m, content: red.text, parts: [{ type: "text", text: red.text }] };
+          });
+          const ragHits = retrieveRelevantChunks(lastText, CORE_CURRICULUM_CHUNKS, 2);
+          const ragContext = ragHits.length
+            ? `\n\nGrounded syllabus references (cite by title when relevant):\n${ragHits.map((h) => `- [${h.sourceTitle}]: ${h.text}`).join("\n")}`
+            : "";
+
+          const history = compressConversationHistory(sanitizedMessages, "chat");
           const modelMessages = await convertToModelMessages(history);
           const { modelId, stream: deltas } = await streamTextWithFailover({
             tier: "quality",
             budget: "chat",
-            system: buildChatSystem(isBangla),
+            system: buildChatSystem(isBangla) + ragContext,
             messages: modelMessages,
+          });
+          recordAiTelemetry({
+            task: "chat",
+            provider: modelId.split(":")[0] || "unknown",
+            model: modelId,
+            latencyMs: Date.now() - startedAt,
+            ok: true,
+            failoverUsed: false,
+            piiRedactedCount: totalRedacted,
+            inputChars: lastText.length,
+            outputChars: 0,
           });
 
           const stream = createUIMessageStream({

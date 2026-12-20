@@ -1,57 +1,90 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { generateQuiz, submitQuiz } from "@/lib/learn-ai.functions";
-import { awardXp } from "@/lib/learnova.functions";
 import { Nova } from "@/components/Nova";
 import { Loader2, Target, Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-export const Route = createFileRoute("/app/quiz")({ component: QuizPage });
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const Route = createFileRoute("/app/quiz")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    topic: typeof search.topic === "string" ? search.topic.slice(0, 200) : undefined,
+    video: typeof search.video === "string" ? search.video.slice(0, 120) : undefined,
+  }),
+  component: QuizPage,
+});
 
 type Q = { question: string; options: string[]; correct_index: number; explanation: string };
 type Quiz = { id: string; topic: string; difficulty: string; questions: Q[] };
 
 function QuizPage() {
+  const search = Route.useSearch();
   const qc = useQueryClient();
   const gen = useServerFn(generateQuiz);
   const sub = useServerFn(submitQuiz);
-  const award = useServerFn(awardXp);
 
-  const [topic, setTopic] = useState("");
-  const [difficulty, setDifficulty] = useState<"easy"|"medium"|"hard">("medium");
-  const [language, setLanguage] = useState<"english"|"bangla"|"banglish">("english");
+  const [topic, setTopic] = useState(search.topic ?? "");
+  const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard">("medium");
+  const [language, setLanguage] = useState<"english" | "bangla" | "banglish">("english");
   const [busy, setBusy] = useState(false);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [answers, setAnswers] = useState<number[]>([]);
-  const [result, setResult] = useState<{score:number; total:number}|null>(null);
+  const [result, setResult] = useState<{ score: number; total: number; awarded: number } | null>(null);
+
+  useEffect(() => {
+    if (search.topic && !quiz) setTopic(search.topic);
+  }, [search.topic, quiz]);
+
+  const linkedVideoUuid = search.video && UUID_RE.test(search.video) ? search.video : undefined;
 
   async function start() {
     if (!topic.trim()) return;
-    setBusy(true); setResult(null);
+    setBusy(true);
+    setResult(null);
     try {
-      const q = await gen({ data: { topic, difficulty, count: 5, language } });
+      const q = await gen({
+        data: {
+          topic: topic.trim(),
+          difficulty,
+          count: 5,
+          language,
+          ...(linkedVideoUuid ? { videoId: linkedVideoUuid } : {}),
+        },
+      });
       setQuiz(q as unknown as Quiz);
       setAnswers(new Array((q as unknown as Quiz).questions.length).fill(-1));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Couldn't generate quiz");
-    } finally { setBusy(false); }
+      toast.error(e instanceof Error ? e.message : "Couldn't generate quiz. Sign in and check AI keys.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit() {
     if (!quiz) return;
-    if (answers.some(a => a < 0)) { toast.error("Answer all questions first"); return; }
+    if (answers.some((a) => a < 0)) {
+      toast.error("Answer all questions first");
+      return;
+    }
     setBusy(true);
     try {
       const r = await sub({ data: { quiz_id: quiz.id, answers } });
-      setResult({ score: r.score, total: r.total });
-      await award({ data: { amount: r.score * 5, reason: `Quiz: ${quiz.topic}` } });
+      setResult({ score: r.score, total: r.total, awarded: r.awarded ?? 0 });
+      if (Array.isArray(r.answerKey) && r.answerKey.length) {
+        setQuiz((prev) => (prev ? { ...prev, questions: r.answerKey } : prev));
+      }
       qc.invalidateQueries({ queryKey: ["profile"] });
       qc.invalidateQueries({ queryKey: ["xp"] });
       qc.invalidateQueries({ queryKey: ["badges"] });
-    } finally { setBusy(false); }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Couldn't submit quiz.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -126,7 +159,7 @@ function QuizPage() {
             <div className="glass rounded-3xl p-8 text-center shadow-glow">
               <Nova size={120}/>
               <h2 className="text-3xl font-bold mt-3">Score: <span className="gradient-text">{result.score}/{result.total}</span></h2>
-              <p className="text-muted-foreground mt-1">+{result.score * 5} XP earned 🎉</p>
+              <p className="text-muted-foreground mt-1">{result.awarded > 0 ? `+${result.awarded} XP earned 🎉` : "Quiz completed!"}</p>
               <button onClick={() => { setQuiz(null); setResult(null); setTopic(""); }}
                 className="mt-5 rounded-full gradient-hero px-6 py-2.5 font-semibold text-primary-foreground">
                 New quiz

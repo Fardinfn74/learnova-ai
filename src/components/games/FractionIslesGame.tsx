@@ -1,190 +1,188 @@
 import { useState } from "react";
 import { GameShell } from "./GameShell";
 import { GameMetadata } from "./types";
-import { triggerConfetti } from "./confetti";
 import { gameAudio } from "./game-audio";
-import { Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
+import { triggerConfetti } from "./confetti";
+import { MathFormula, RichMathText } from "./MathFormula";
+import { CheckCircle2, ArrowRight } from "lucide-react";
 
 export const fractionislesMetadata: GameMetadata = {
   id: "fractionisles",
-  title: "FractionIsles 2D — Fraction Pizza & Number Line",
+  title: "Fraction Isles — Pizza & Bar Lab",
   category: "Math",
-  ageRange: "Grades 3–8 (Ages 8–14)",
+  ageRange: "Ages 6–12",
   icon: "🍕",
-  gradient: "bg-gradient-to-br from-amber-500 to-red-600 text-white",
-  bgGlow: "rgba(245, 158, 11, 0.2)",
-  description: "Slice fraction pizzas, match equivalent fractions, and hop across fraction number lines!",
+  gradient: "bg-gradient-to-br from-amber-500 to-rose-500 text-white",
+  bgGlow: "rgba(245, 158, 11, 0.25)",
+  description: "Tap individual illustrated pizza slices and compare the synced fraction bar to master halves, thirds, quarters, and equivalent fractions!",
   totalLevels: 6,
-  tags: ["Math", "Fractions", "Pizza", "Number Line"],
+  tags: ["Fractions", "Visual Math", "Pizza", "Equivalence"],
+  isKidsSpecial: true,
 };
 
-interface LevelConfig {
-  targetFractionText: string;
-  targetValue: number;
-  sliceCount: number;
-  hint: string;
-  explanation: string;
-}
+type Level = { title: string; slices: number; targetNum: number; targetTex: string; prompt: string; hint: string; explain: string };
 
-const LEVELS: LevelConfig[] = [
-  {
-    targetFractionText: "1/2 (Half Pizza)",
-    targetValue: 0.5,
-    sliceCount: 2,
-    hint: "Select 1 slice out of 2 total slices to get 1/2 pizza!",
-    explanation: "$1/2$ means 1 part selected out of 2 equal parts.",
-  },
-  {
-    targetFractionText: "3/4 (Three Quarters)",
-    targetValue: 0.75,
-    sliceCount: 4,
-    hint: "Select 3 slices out of 4 total slices!",
-    explanation: "$3/4$ represents 3 out of 4 equal pizza slices.",
-  },
-  {
-    targetFractionText: "2/3 (Two Thirds)",
-    targetValue: 2 / 3,
-    sliceCount: 3,
-    hint: "Select 2 slices out of 3 total slices!",
-    explanation: "$2/3$ equals two out of three equal portions.",
-  },
-  {
-    targetFractionText: "4/8 Equivalent Fraction",
-    targetValue: 0.5,
-    sliceCount: 8,
-    hint: "Select 4 slices out of 8 total slices (equivalent to 1/2)!",
-    explanation: "$4/8 = 1/2$. Multiplying numerator and denominator by 4 keeps value equal.",
-  },
-  {
-    targetFractionText: "5/6 Fraction",
-    targetValue: 5 / 6,
-    sliceCount: 6,
-    hint: "Select 5 slices out of 6 total slices!",
-    explanation: "$5/6$ leaves only 1 slice remaining out of 6.",
-  },
-  {
-    targetFractionText: "6/8 Equivalent Fraction",
-    targetValue: 0.75,
-    sliceCount: 8,
-    hint: "Select 6 slices out of 8 total slices (equivalent to 3/4)!",
-    explanation: "$6/8 = 3/4$. Reducing fractions by dividing numerator and denominator by 2.",
-  },
+const LEVELS: Level[] = [
+  { title: "One Half", slices: 2, targetNum: 1, targetTex: "\\frac{1}{2}", prompt: "Pick exactly half of the pizza.", hint: "Out of 2 equal slices, select 1 slice.", explain: "$\\frac{1}{2}$ means 1 part out of 2 equal parts of a whole." },
+  { title: "Three Quarters", slices: 4, targetNum: 3, targetTex: "\\frac{3}{4}", prompt: "Select three-quarters for the island picnic.", hint: "Tap 3 out of the 4 slices.", explain: "$\\frac{3}{4} = 0.75 = 75\\%$ of the whole pizza." },
+  { title: "Two Thirds", slices: 3, targetNum: 2, targetTex: "\\frac{2}{3}", prompt: "Shade two-thirds of the pizza and fraction bar.", hint: "With 3 slices total, pick 2.", explain: "Two equal thirds make $\\frac{2}{3}$; one third ($\\frac{1}{3}$) stays left over." },
+  { title: "Equivalent to One Half", slices: 8, targetNum: 4, targetTex: "\\frac{1}{2}", prompt: "Make an equivalent fraction to $\\frac{1}{2}$ using 8 slices!", hint: "Multiply top and bottom by 4: $\\frac{1 \\times 4}{2 \\times 4} = \\frac{4}{8}$.", explain: "$\\frac{4}{8}$ covers the exact same area as $\\frac{1}{2}$." },
+  { title: "Five Sixths", slices: 6, targetNum: 5, targetTex: "\\frac{5}{6}", prompt: "Select five-sixths of the whole pie.", hint: "Leave just 1 slice unselected!", explain: "$\\frac{5}{6} + \\frac{1}{6} = \\frac{6}{6} = 1$ whole." },
+  { title: "Equivalent to Two Thirds", slices: 6, targetNum: 4, targetTex: "\\frac{2}{3}", prompt: "Show $\\frac{2}{3}$ using sixths!", hint: "Since $3 \\times 2 = 6$, select $2 \\times 2 = 4$ slices.", explain: "$\\frac{4}{6} = \\frac{2}{3}$ — doubling both numerator and denominator preserves value." },
 ];
 
+function slicePath(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
+  const rad = (deg: number) => ((deg - 90) * Math.PI) / 180;
+  const x1 = cx + r * Math.cos(rad(startAngle));
+  const y1 = cy + r * Math.sin(rad(startAngle));
+  const x2 = cx + r * Math.cos(rad(endAngle));
+  const y2 = cy + r * Math.sin(rad(endAngle));
+  const large = endAngle - startAngle > 180 ? 1 : 0;
+  return `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
+}
+
 export function FractionIslesGame({ onClose }: { onClose: () => void }) {
-  const [level, setLevel] = useState<number>(1);
-  const [gameXp, setGameXp] = useState<number>(0);
+  const [levelIdx, setLevelIdx] = useState(0);
+  const lvl = LEVELS[levelIdx];
+  const [selected, setSelected] = useState<number[]>([]);
+  const [won, setWon] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [gameXp, setGameXp] = useState(0);
 
-  const cfg = LEVELS[level - 1];
+  const loadLevel = (idx: number) => {
+    const safe = Math.max(0, Math.min(LEVELS.length - 1, idx));
+    setLevelIdx(safe);
+    setSelected([]);
+    setWon(false);
+    setFeedback(null);
+  };
 
-  const [selectedSlices, setSelectedSlices] = useState<number>(0);
-  const [isCompleted, setIsCompleted] = useState<boolean>(false);
-
-  const handleSliceClick = () => {
-    const next = (selectedSlices + 1) % (cfg.sliceCount + 1);
-    setSelectedSlices(next);
+  const toggleSlice = (i: number) => {
+    if (won) return;
     gameAudio.playPop();
+    setFeedback(null);
+    setSelected((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]));
+  };
 
-    const currentVal = next / cfg.sliceCount;
-    if (Math.abs(currentVal - cfg.targetValue) < 0.01 && !isCompleted) {
-      setIsCompleted(true);
-      setGameXp((prev) => prev + 25);
+  const check = () => {
+    if (selected.length === lvl.targetNum) {
+      setWon(true);
+      setGameXp((x) => x + 30);
+      setFeedback("Spot on! Look how the pizza and fraction bar match.");
       gameAudio.playSuccess();
-      gameAudio.playFanfare();
       triggerConfetti();
+    } else {
+      gameAudio.playError();
+      setFeedback(`You picked ${selected.length}/${lvl.slices}. Compare carefully with the target fraction!`);
     }
   };
 
-  const resetLevel = () => {
-    setSelectedSlices(0);
-    setIsCompleted(false);
-  };
+  const step = 360 / lvl.slices;
 
   return (
     <GameShell
       metadata={fractionislesMetadata}
-      currentLevel={level}
+      currentLevel={levelIdx + 1}
       totalLevels={LEVELS.length}
       gameXp={gameXp}
-      hintText={cfg.hint}
-      explanationText={cfg.explanation}
-      onLevelChange={(lvl) => {
-        setLevel(lvl);
-        setIsCompleted(false);
-        setSelectedSlices(0);
-      }}
-      onRestartLevel={resetLevel}
+      hintText={lvl.hint}
+      explanationText={lvl.explain}
+      onLevelChange={(l) => loadLevel(l - 1)}
+      onRestartLevel={() => loadLevel(levelIdx)}
       onClose={onClose}
     >
-      <div className="w-full max-w-2xl flex flex-col items-center gap-6 p-4">
-        {/* Header */}
-        <div className="text-center space-y-1 bg-card/80 border border-amber-500/30 rounded-2xl p-4 w-full shadow-lg">
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-amber-500 bg-amber-500/10 px-3 py-1 rounded-full">
-            <Sparkles className="h-3.5 w-3.5" /> Target Fraction: {cfg.targetFractionText}
+      <div className="w-full max-w-2xl space-y-4">
+        <div className="bg-card/90 rounded-3xl p-4 border border-border/60 text-center space-y-1 shadow-md">
+          <div className="text-lg font-extrabold flex items-center justify-center gap-2">
+            <span>{lvl.title}:</span>
+            <span className="inline-block rounded-xl bg-amber-500/15 px-3 py-0.5 text-amber-700 dark:text-amber-300">
+              <MathFormula tex={lvl.targetTex} />
+            </span>
           </div>
-          <p className="text-sm font-semibold text-foreground/90">
-            Click the pizza to select the correct number of slices!
-          </p>
+          <p className="text-xs text-muted-foreground"><RichMathText text={lvl.prompt} /></p>
         </div>
 
-        {/* 2D Interactive Fraction Pizza */}
-        <div className="relative w-full h-[250px] bg-slate-950 rounded-3xl border-2 border-amber-500/30 overflow-hidden shadow-2xl flex items-center justify-center p-6">
-          <button
-            onClick={handleSliceClick}
-            className="relative w-48 h-48 rounded-full border-4 border-amber-700 bg-amber-900/60 overflow-hidden shadow-2xl transition hover:scale-105"
-          >
-            <svg className="w-full h-full" viewBox="-100 -100 200 200">
-              {Array.from({ length: cfg.sliceCount }).map((_, i) => {
-                const anglePerSlice = 360 / cfg.sliceCount;
-                const startAngle = (i * anglePerSlice * Math.PI) / 180;
-                const endAngle = ((i + 1) * anglePerSlice * Math.PI) / 180;
-
-                const x1 = 90 * Math.cos(startAngle);
-                const y1 = 90 * Math.sin(startAngle);
-                const x2 = 90 * Math.cos(endAngle);
-                const y2 = 90 * Math.sin(endAngle);
-
-                const isSelected = i < selectedSlices;
-
-                return (
+        <div className="grid sm:grid-cols-[240px_1fr] gap-5 items-center bg-amber-50/90 dark:bg-slate-900/70 rounded-3xl p-5 border-2 border-white/70 dark:border-white/15 shadow-xl">
+          {/* Interactive Illustrated Pizza */}
+          <svg viewBox="0 0 220 220" className="w-52 h-52 mx-auto select-none">
+            <circle cx="110" cy="110" r="102" fill="#d97706" stroke="#92400e" strokeWidth="4" />
+            {Array.from({ length: lvl.slices }).map((_, i) => {
+              const isSel = selected.includes(i);
+              const mid = ((i * step + step / 2 - 90) * Math.PI) / 180;
+              const px = 110 + 52 * Math.cos(mid);
+              const py = 110 + 52 * Math.sin(mid);
+              return (
+                <g key={i} onClick={() => toggleSlice(i)} className="cursor-pointer">
                   <path
-                    key={i}
-                    d={`M 0 0 L ${x1} ${y1} A 90 90 0 0 1 ${x2} ${y2} Z`}
-                    fill={isSelected ? "#f59e0b" : "#78350f"}
-                    stroke="#451a03"
-                    strokeWidth="3"
+                    d={slicePath(110, 110, 90, i * step, (i + 1) * step)}
+                    fill={isSel ? "#facc15" : "#fef3c7"}
+                    stroke="#b45309"
+                    strokeWidth="2.5"
+                    className="transition-colors duration-200 hover:brightness-95"
                   />
-                );
-              })}
-            </svg>
-          </button>
+                  {isSel && (
+                    <>
+                      <circle cx={px} cy={py} r="9" fill="#dc2626" stroke="#991b1b" strokeWidth="1.5" />
+                      <circle cx={px - 2} cy={py - 2} r="2" fill="#fca5a5" opacity="0.7" />
+                    </>
+                  )}
+                </g>
+              );
+            })}
+            <circle cx="110" cy="110" r="6" fill="#92400e" />
+          </svg>
 
-          <div className="absolute bottom-3 left-3 bg-card/90 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-amber-500/30 text-xs font-bold text-amber-400">
-            Selected: {selectedSlices} / {cfg.sliceCount} Slices
-          </div>
-        </div>
-
-        {/* Completion Banner */}
-        {isCompleted && (
-          <div className="w-full bg-amber-500/20 border border-amber-500/50 rounded-2xl p-4 text-center space-y-3 animate-in fade-in zoom-in duration-300">
-            <div className="flex items-center justify-center gap-2 text-amber-400 font-extrabold text-lg">
-              <CheckCircle2 className="h-6 w-6" /> Perfect Pizza Fraction! (+25 XP)
+          {/* Synced Fraction Bar & Readout */}
+          <div className="space-y-4">
+            <div className="text-center sm:text-left">
+              <div className="text-xs font-bold text-muted-foreground">Your selection</div>
+              <div className="text-3xl font-extrabold text-amber-600 dark:text-amber-400">
+                <MathFormula tex={`\\frac{${selected.length}}{${lvl.slices}}`} />
+                <span className="text-sm font-semibold text-muted-foreground ml-2">
+                  ({Math.round((selected.length / lvl.slices) * 100)}%)
+                </span>
+              </div>
             </div>
-            <p className="text-xs text-muted-foreground">{cfg.explanation}</p>
-            {level < LEVELS.length && (
-              <button
-                onClick={() => {
-                  setLevel((prev) => prev + 1);
-                  setIsCompleted(false);
-                  setSelectedSlices(0);
-                }}
-                className="bg-amber-500 hover:bg-amber-600 text-white font-bold px-6 py-2.5 rounded-xl text-sm transition shadow-lg inline-flex items-center gap-2"
-              >
-                Next Fraction Island <ArrowRight className="h-4 w-4" />
+
+            <div className="space-y-1">
+              <div className="text-[11px] font-bold text-muted-foreground">Synchronized fraction bar</div>
+              <div className="flex h-10 rounded-xl overflow-hidden border-2 border-amber-700/40 bg-white dark:bg-slate-800">
+                {Array.from({ length: lvl.slices }).map((_, i) => {
+                  const isSel = selected.includes(i);
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => toggleSlice(i)}
+                      aria-label={`Slice ${i + 1}`}
+                      className={`flex-1 border-r last:border-r-0 border-amber-700/30 transition ${
+                        isSel ? "bg-amber-400" : "hover:bg-amber-100 dark:hover:bg-slate-700"
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+
+            {!won ? (
+              <button type="button" onClick={check} className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 text-white font-extrabold text-sm shadow-lg hover:scale-[1.02] transition">
+                Check My Slice Fraction
+              </button>
+            ) : (
+              <button type="button" onClick={() => loadLevel(levelIdx + 1)} className="w-full py-2.5 rounded-2xl bg-emerald-500 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2">
+                <CheckCircle2 className="h-4 w-4" />
+                {levelIdx + 1 < LEVELS.length ? "Next Pizza Challenge" : "Replay"}
+                <ArrowRight className="h-4 w-4" />
               </button>
             )}
+
+            {feedback && (
+              <p className={`text-xs font-bold ${won ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                {feedback}
+              </p>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </GameShell>
   );

@@ -3,11 +3,11 @@ import { useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { summarizeNote, listNotes, getNote } from "@/lib/learn-ai.functions";
-import { awardXp } from "@/lib/learnova.functions";
-import { FileText, Loader2, Upload, ShieldCheck } from "lucide-react";
+import { FileText, Loader2, Upload, ShieldCheck, Download } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
 import { toast } from "sonner";
 import { extractPdfText, PDF_LIMITS } from "@/lib/pdf-sandbox";
+import { flashcardsToCsv, noteToMarkdown, triggerDownload } from "@/lib/data-export";
 
 export const Route = createFileRoute("/app/notes")({ component: NotesPage });
 
@@ -18,7 +18,6 @@ function NotesPage() {
   const sum = useServerFn(summarizeNote);
   const list = useServerFn(listNotes);
   const get = useServerFn(getNote);
-  const award = useServerFn(awardXp);
 
   const { data: notes } = useQuery({ queryKey: ["notes"], queryFn: () => list() });
   const [text, setText] = useState("");
@@ -55,17 +54,22 @@ function NotesPage() {
       const n = await sum({ data: { text, language } });
       setActive(n as unknown as Note);
       setText("");
-      await award({ data: { amount: 12, reason: "Summarized notes" } });
       qc.invalidateQueries({ queryKey: ["notes"] });
       qc.invalidateQueries({ queryKey: ["profile"] });
+      qc.invalidateQueries({ queryKey: ["xp"] });
+      toast.success(n.xp_awarded > 0 ? `Summary ready! +${n.xp_awarded} XP` : "Summary and flashcards ready!");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed");
     } finally { setBusy(false); }
   }
 
   async function open(id: string) {
-    const n = await get({ data: { id } });
-    setActive(n as unknown as Note);
+    try {
+      const n = await get({ data: { id } });
+      setActive(n as unknown as Note);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not open note");
+    }
   }
 
   return (
@@ -110,7 +114,27 @@ function NotesPage() {
 
           {active && (
             <div className="glass rounded-2xl p-6">
-              <h2 className="text-xl font-bold gradient-text">{active.title}</h2>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h2 className="text-xl font-bold gradient-text">{active.title}</h2>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => triggerDownload(`${active.title.slice(0, 40).replace(/[^a-z0-9]+/gi, "-")}.md`, noteToMarkdown(active), "text/markdown;charset=utf-8")}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium hover:bg-muted transition"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Markdown
+                  </button>
+                  {active.flashcards?.length ? (
+                    <button
+                      type="button"
+                      onClick={() => triggerDownload(`${active.title.slice(0, 40).replace(/[^a-z0-9]+/gi, "-")}-flashcards.csv`, flashcardsToCsv(active.flashcards, active.title), "text/csv;charset=utf-8")}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium hover:bg-muted transition"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Anki CSV
+                    </button>
+                  ) : null}
+                </div>
+              </div>
               <div className="mt-3 prose prose-sm dark:prose-invert max-w-none">
                 <Markdown>{active.summary}</Markdown>
               </div>

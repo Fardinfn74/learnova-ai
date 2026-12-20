@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { analyzeDrawing } from "@/lib/learn-ai.functions";
-import { awardXp } from "@/lib/learnova.functions";
 import { Nova } from "@/components/Nova";
 import { Pencil, Eraser, RotateCcw, Trash2, Send, Loader2, Palette } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
@@ -21,7 +20,6 @@ type Line = {
 function DrawPage() {
   const qc = useQueryClient();
   const analyze = useServerFn(analyzeDrawing);
-  const award = useServerFn(awardXp);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -169,11 +167,10 @@ function DrawPage() {
         } 
       });
       
-      setResult(analysis);
-      const res = await award({ data: { amount: 10, reason: "Used Draw to Learn" } });
+      setResult(analysis.text);
       qc.invalidateQueries({ queryKey: ["profile"] });
       qc.invalidateQueries({ queryKey: ["xp"] });
-      if (res.awarded > 0) toast.success(`Analysis complete! +${res.awarded} XP`);
+      if (analysis.xp_awarded > 0) toast.success(`Analysis complete! +${analysis.xp_awarded} XP`);
       else toast.success("Analysis complete!");
       
     } catch (e) {

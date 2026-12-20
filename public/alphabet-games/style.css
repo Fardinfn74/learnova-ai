@@ -2,7 +2,7 @@
 
 @font-face {
   font-family: 'AnjaEliane';
-  src: url('/Font/anja_eliane/Improved%20version%20by%20Alex/Anja%20Eliane%20accent002.ttf') format('truetype');
+  src: url('./Font/anja_eliane/Improved%20version%20by%20Alex/Anja%20Eliane%20accent002.ttf') format('truetype');
   font-display: swap;
 }
 
@@ -79,16 +79,16 @@ html, body {
 
 /* Background overlays */
 .game-viewport.bg-meadow {
-  background-image: url('/Backfround/PNG/1_Background.png');
+  background-image: url('./Backfround/PNG/1_Background.png');
 }
 .game-viewport.bg-beach {
-  background-image: url('/Backfround/PNG/2_Background.png');
+  background-image: url('./Backfround/PNG/2_Background.png');
 }
 .game-viewport.bg-night {
-  background-image: url('/Backfround/PNG/3_Background.png');
+  background-image: url('./Backfround/PNG/3_Background.png');
 }
 .game-viewport.bg-clouds {
-  background-image: url('/Backfround/PNG/4_Background.png');
+  background-image: url('./Backfround/PNG/4_Background.png');
 }
 
 /* Canvas overlay for particle & line drawing */

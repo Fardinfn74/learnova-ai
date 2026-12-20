@@ -133,12 +133,17 @@ export const xpHistory = createServerFn({ method: "GET" })
   });
 
 export const awardXp = createServerFn({ method: "POST" })
-  .validator((d: unknown) =>
-    z.object({
-      amount: z.number().int().min(1).max(500),
-      reason: z.string().max(200).optional(),
-    }).parse(d)
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z
+      .object({
+        amount: z.number().int().min(1).max(50),
+        reason: z.string().max(200).optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data }) => {
-    return { ok: true, amount: data.amount, reason: data.reason ?? "activity" };
+    // Client-supplied arbitrary XP amounts are capped and non-authoritative.
+    // Authoritative XP grants happen server-side via DB RPCs (grant_xp / submit_quiz_attempt / record_video_progress).
+    return { ok: true, amount: data.amount, awarded: 0, reason: data.reason ?? "activity" };
   });

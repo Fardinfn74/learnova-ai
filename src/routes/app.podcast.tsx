@@ -3,7 +3,6 @@ import { useState, useRef, useEffect } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { generatePodcast } from "@/lib/learn-ai.functions";
-import { awardXp } from "@/lib/learnova.functions";
 import { Nova } from "@/components/Nova";
 import { Mic, Headphones, Play, Pause, Square, Loader2, FileText, User } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,7 +16,6 @@ type PodcastData = { title: string; segments: Segment[] };
 function PodcastPage() {
   const qc = useQueryClient();
   const generate = useServerFn(generatePodcast);
-  const award = useServerFn(awardXp);
 
   const [text, setText] = useState("");
   const [language, setLanguage] = useState<"english"|"bangla"|"banglish">("english");
@@ -137,10 +135,9 @@ function PodcastPage() {
     try {
       const result = await generate({ data: { text, language } });
       setPodcast(result);
-      const res = await award({ data: { amount: 15, reason: "Generated Audio Podcast" } });
       qc.invalidateQueries({ queryKey: ["profile"] });
       qc.invalidateQueries({ queryKey: ["xp"] });
-      if (res.awarded > 0) toast.success(`Podcast generated! +${res.awarded} XP`);
+      if (result.xp_awarded > 0) toast.success(`Podcast generated! +${result.xp_awarded} XP`);
       else toast.success("Podcast generated!");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to generate podcast");

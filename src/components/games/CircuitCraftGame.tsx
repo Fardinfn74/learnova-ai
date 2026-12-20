@@ -1,351 +1,222 @@
 import { useState } from "react";
 import { GameShell } from "./GameShell";
 import { GameMetadata } from "./types";
-import { triggerConfetti } from "./confetti";
 import { gameAudio } from "./game-audio";
-import { Sparkles, CheckCircle2, Zap, ArrowRight, Power } from "lucide-react";
+import { triggerConfetti } from "./confetti";
+import { MathFormula } from "./MathFormula";
+import { CheckCircle2, ArrowRight, Moon, Sun } from "lucide-react";
 
 export const circuitcraftMetadata: GameMetadata = {
   id: "circuitcraft",
-  title: "CircuitCraft 2D — Electronics & Breadboard Lab",
-  category: "Electronics",
-  ageRange: "Grades 6–12 (Ages 11–18)",
+  title: "CircuitCraft — Logic & Ohm Lab",
+  category: "Physics",
+  ageRange: "Ages 10–17",
   icon: "⚡",
-  gradient: "bg-gradient-to-br from-amber-500 to-yellow-600 text-white",
-  bgGlow: "rgba(245, 158, 11, 0.2)",
-  description: "Connect batteries, switches, resistors, and logic gates on an interactive breadboard to light up LEDs!",
+  gradient: "bg-gradient-to-br from-yellow-400 to-orange-600 text-white",
+  bgGlow: "rgba(250, 204, 21, 0.25)",
+  description: "Light LEDs with accurate series, parallel, AND, OR, NOT logic schematics, and real-time Ohm's Law current control!",
   totalLevels: 6,
-  tags: ["Electronics", "Circuits", "Logic Gates", "Ohm's Law"],
+  tags: ["Electronics", "Ohm's Law", "Logic Gates", "STEM"],
+  isKidsSpecial: false,
 };
 
-interface LevelConfig {
-  title: string;
-  description: string;
-  hasSwitch1: boolean;
-  hasSwitch2: boolean;
-  gateType?: "AND" | "OR" | "NOT" | "NONE";
-  resistorNeeded?: boolean;
-  hint: string;
-  explanation: string;
-}
+type Mode = "series" | "and" | "or" | "ohm" | "not" | "streetlamp";
+type Level = { title: string; mode: Mode; desc: string; hint: string; explain: string };
 
-const LEVELS: LevelConfig[] = [
-  {
-    title: "Simple Closed Loop",
-    description: "Close Switch 1 to complete the electrical circuit and illuminate the LED!",
-    hasSwitch1: true,
-    hasSwitch2: false,
-    gateType: "NONE",
-    hint: "Click Switch 1 to turn it ON!",
-    explanation: "Current flows from the positive battery terminal (+), through the closed switch, lighting the LED, back to (-).",
-  },
-  {
-    title: "Series Circuit (Two Switches)",
-    description: "In a Series circuit, BOTH Switch 1 AND Switch 2 must be turned ON for current to flow.",
-    hasSwitch1: true,
-    hasSwitch2: true,
-    gateType: "AND",
-    hint: "Turn ON both Switch 1 and Switch 2!",
-    explanation: "Components in series share the exact same current path. Intercepting either breaks the loop.",
-  },
-  {
-    title: "Parallel Circuit (Either Switch)",
-    description: "In a Parallel circuit with an OR gate, turning ON EITHER Switch 1 OR Switch 2 lights the lamp.",
-    hasSwitch1: true,
-    hasSwitch2: true,
-    gateType: "OR",
-    hint: "Flip either Switch 1 or Switch 2 to ON!",
-    explanation: "Parallel branches provide multiple independent pathways for electric current.",
-  },
-  {
-    title: "Ohm's Law Current Limiter",
-    description: "Prevent LED overload! Adjust the resistor to exactly 220 Ω so current $I = V/R = 9V/220\\Omega \\approx 40\\text{mA}$.",
-    hasSwitch1: true,
-    hasSwitch2: false,
-    gateType: "NONE",
-    resistorNeeded: true,
-    hint: "Set the resistor slider to 220 Ω and flip the switch ON!",
-    explanation: "Ohm's Law ($V = IR$) dictates that resistors reduce current to protect delicate electronic components.",
-  },
-  {
-    title: "Inverter Logic Gate (NOT)",
-    description: "A NOT gate reverses the signal! Turning Switch 1 OFF turns the LED ON.",
-    hasSwitch1: true,
-    hasSwitch2: false,
-    gateType: "NOT",
-    hint: "Turn Switch 1 OFF to trigger the NOT inverter gate!",
-    explanation: "A NOT logic gate outputs HIGH (1) when its input is LOW (0).",
-  },
-  {
-    title: "Smart Streetlamp Circuit",
-    description: "Combine logic gates so the LED automatically activates when power is ON and sunlight sensor is OFF.",
-    hasSwitch1: true,
-    hasSwitch2: true,
-    gateType: "AND",
-    hint: "Turn Main Power ON (Switch 1) and Sunlight OFF (Switch 2) to activate the night streetlamp!",
-    explanation: "Smart automation uses logic combinations ($A \\text{ AND } \\text{NOT } B$) to power devices conditionally.",
-  },
+const LEVELS: Level[] = [
+  { title: "1. Simple Closed Loop", mode: "series", desc: "Close switch S1 to complete the path from the 9V battery through the LED.", hint: "Toggle S1 ON so current flows from (+) to (−).", explain: "Current flows only in a closed loop; an open switch acts like infinite resistance." },
+  { title: "2. AND Gate (Series Switches)", mode: "and", desc: "Both switches S1 AND S2 must be closed to power the LED.", hint: "Turn ON both S1 and S2.", explain: "Series switches model logical AND: $A \\land B$." },
+  { title: "3. OR Gate (Parallel Branches)", mode: "or", desc: "Power the LED using at least ONE parallel branch (S1 OR S2).", hint: "Close either S1, S2, or both!", explain: "Parallel branches model logical OR: $A \\lor B$." },
+  { title: "4. Ohm's Law LED Limiter", mode: "ohm", desc: "Supply is 9V (LED drop ~2V). Tune resistance to keep current safe between 15mA and 35mA!", hint: "From $I = (9 - 2)/R$, try around $220\\Omega$ to $400\\Omega$!", explain: "Ohm's Law: $I = V/R$. Too little resistance burns the LED!" },
+  { title: "5. NOT Gate (Inverter)", mode: "not", desc: "The NOT gate outputs the opposite of input S1. Make the output LED turn ON.", hint: "Keep input S1 OFF (0) so $\\neg 0 = 1$!", explain: "In digital logic, an inverter outputs HIGH (1) only when its input is LOW (0)." },
+  { title: "6. Smart Night Streetlamp", mode: "streetlamp", desc: "Lamp turns ON when Power (S1) is ON AND it is Dark outside (LDR = Night).", hint: "Switch Power ON and switch ambient light to Night!", explain: "Real streetlamps combine an AND gate with an inverted daylight sensor: $P \\land \\neg L$." },
 ];
 
 export function CircuitCraftGame({ onClose }: { onClose: () => void }) {
-  const [level, setLevel] = useState<number>(1);
-  const [gameXp, setGameXp] = useState<number>(0);
+  const [levelIdx, setLevelIdx] = useState(0);
+  const lvl = LEVELS[levelIdx];
+  const [s1, setS1] = useState(false);
+  const [s2, setS2] = useState(false); // in streetlamp: true = DAY (sun), false = NIGHT
+  const [resistance, setResistance] = useState(100);
+  const [won, setWon] = useState(false);
+  const [gameXp, setGameXp] = useState(0);
 
-  // Circuit States
-  const [switch1, setSwitch1] = useState<boolean>(false);
-  const [switch2, setSwitch2] = useState<boolean>(false);
-  const [resistorValue, setResistorValue] = useState<number>(100);
-  const [isCompleted, setIsCompleted] = useState<boolean>(false);
+  const currentMa = Math.round(((9 - 2) / Math.max(10, resistance)) * 1000);
+  const ledBurned = lvl.mode === "ohm" && currentMa > 45;
+  const ledOn =
+    lvl.mode === "series"
+      ? s1
+      : lvl.mode === "and"
+        ? s1 && s2
+        : lvl.mode === "or"
+          ? s1 || s2
+          : lvl.mode === "ohm"
+            ? currentMa >= 15 && currentMa <= 35
+            : lvl.mode === "not"
+              ? !s1
+              : s1 && !s2;
 
-  const cfg = LEVELS[level - 1];
-
-  // Determine LED status
-  const calculateLedOn = (): boolean => {
-    if (cfg.resistorNeeded && resistorValue !== 220) return false;
-
-    if (cfg.gateType === "AND") {
-      if (level === 6) return switch1 && !switch2; // level 6 special night light
-      return switch1 && switch2;
-    }
-    if (cfg.gateType === "OR") return switch1 || switch2;
-    if (cfg.gateType === "NOT") return !switch1;
-
-    return switch1;
+  const loadLevel = (idx: number) => {
+    const safe = Math.max(0, Math.min(LEVELS.length - 1, idx));
+    setLevelIdx(safe);
+    // For NOT gate start ON so user must actively invert it; for streetlamp start Day
+    setS1(LEVELS[safe].mode === "not");
+    setS2(LEVELS[safe].mode === "streetlamp");
+    setResistance(100);
+    setWon(false);
   };
 
-  const isLedOn = calculateLedOn();
-
-  const handleToggleSwitch1 = () => {
-    const next = !switch1;
-    setSwitch1(next);
-    gameAudio.playPop();
-    checkVictory(next, switch2, resistorValue);
-  };
-
-  const handleToggleSwitch2 = () => {
-    const next = !switch2;
-    setSwitch2(next);
-    gameAudio.playPop();
-    checkVictory(switch1, next, resistorValue);
-  };
-
-  const checkVictory = (s1: boolean, s2: boolean, rVal: number) => {
-    let win = false;
-    if (level === 1) win = s1;
-    if (level === 2) win = s1 && s2;
-    if (level === 3) win = s1 || s2;
-    if (level === 4) win = s1 && rVal === 220;
-    if (level === 5) win = !s1;
-    if (level === 6) win = s1 && !s2;
-
-    if (win && !isCompleted) {
-      setIsCompleted(true);
-      setGameXp((prev) => prev + 25);
+  const check = () => {
+    if (ledOn) {
+      if (!won) setGameXp((x) => x + 35);
+      setWon(true);
       gameAudio.playSuccess();
-      gameAudio.playFanfare();
       triggerConfetti();
+    } else {
+      gameAudio.playError();
     }
-  };
-
-  const resetLevel = () => {
-    setSwitch1(false);
-    setSwitch2(false);
-    setResistorValue(100);
-    setIsCompleted(false);
   };
 
   return (
     <GameShell
       metadata={circuitcraftMetadata}
-      currentLevel={level}
+      currentLevel={levelIdx + 1}
       totalLevels={LEVELS.length}
       gameXp={gameXp}
-      hintText={cfg.hint}
-      explanationText={cfg.explanation}
-      onLevelChange={(lvl) => {
-        setLevel(lvl);
-        setIsCompleted(false);
-        setSwitch1(false);
-        setSwitch2(false);
-      }}
-      onRestartLevel={resetLevel}
+      hintText={lvl.hint}
+      explanationText={lvl.explain}
+      onLevelChange={(l) => loadLevel(l - 1)}
+      onRestartLevel={() => loadLevel(levelIdx)}
       onClose={onClose}
     >
-      <div className="w-full max-w-2xl flex flex-col items-center gap-6 p-4">
-        {/* Header */}
-        <div className="text-center space-y-1 bg-card/80 border border-amber-500/30 rounded-2xl p-4 w-full shadow-lg">
-          <div className="inline-flex items-center gap-2 text-xs font-extrabold text-amber-500 bg-amber-500/10 px-3 py-1 rounded-full">
-            <Zap className="h-3.5 w-3.5" /> Circuit Challenge: {cfg.title}
-          </div>
-          <p className="text-sm font-semibold text-foreground/90">{cfg.description}</p>
+      <div className="w-full max-w-2xl space-y-4">
+        <div className="text-center">
+          <h3 className="text-lg font-extrabold">{lvl.title}</h3>
+          <p className="text-xs text-muted-foreground">{lvl.desc}</p>
         </div>
 
-        {/* 2D Breadboard Canvas */}
-        <div className="relative w-full h-[250px] bg-slate-950 rounded-3xl border-2 border-amber-500/30 overflow-hidden shadow-2xl flex items-center justify-center p-6">
-          <svg className="w-full h-full" viewBox="0 0 500 220">
-            {/* Wires */}
-            <path
-              d="M 60 110 L 140 110 L 140 60 L 260 60 L 260 110 L 380 110 L 420 110"
-              fill="none"
-              stroke={isLedOn ? "#f59e0b" : "#475569"}
-              strokeWidth="6"
-              strokeLinecap="round"
-              className={isLedOn ? "animate-pulse" : ""}
-            />
+        {/* Distinct Animated Schematic SVG */}
+        <div className="rounded-3xl bg-slate-950 border-2 border-yellow-500/30 p-4 shadow-xl">
+          <svg viewBox="0 0 420 200" className="w-full h-auto block">
+            {/* Common rail frame */}
+            {lvl.mode !== "or" ? (
+              <rect x="46" y="42" width="328" height="116" rx="14" fill="none" stroke={ledOn ? "#facc15" : "#475569"} strokeWidth="4" />
+            ) : (
+              <>
+                <path d="M46,158 V42 H374 V158 Z" fill="none" stroke="#475569" strokeWidth="4" />
+                <path d="M120,42 V92 H240 V42" fill="none" stroke={s2 ? "#facc15" : "#475569"} strokeWidth="4" />
+                <line x1="120" y1="42" x2="240" y2="42" stroke={s1 ? "#facc15" : "#475569"} strokeWidth="4" />
+              </>
+            )}
 
-            {/* Battery 9V */}
-            <g transform="translate(30, 80)">
-              <rect x="0" y="0" width="40" height="60" fill="#1e293b" stroke="#f59e0b" strokeWidth="3" rx="4" />
-              <text x="20" y="35" textAnchor="middle" fill="#f59e0b" fontSize="14" fontWeight="bold">
-                9V
+            {/* Battery (Left) */}
+            <g transform="translate(46, 100)">
+              <rect x="-18" y="-26" width="36" height="52" rx="6" fill="#1e293b" stroke="#94a3b8" strokeWidth="2" />
+              <text y="-6" textAnchor="middle" fontSize="11" fontWeight="900" fill="#22c55e">+ 9V</text>
+              <text y="14" textAnchor="middle" fontSize="11" fontWeight="900" fill="#ef4444">−</text>
+            </g>
+
+            {/* Gate or Component on Top Rail */}
+            {lvl.mode === "not" && (
+              <g transform="translate(210, 42)">
+                <polygon points="-24,-18 -24,18 14,0" fill="#312e81" stroke="#a5b4fc" strokeWidth="2.5" />
+                <circle cx="20" cy="0" r="6" fill="#312e81" stroke="#a5b4fc" strokeWidth="2.5" />
+                <text y="-24" textAnchor="middle" fontSize="10" fontWeight="800" fill="#c7d2fe">NOT</text>
+              </g>
+            )}
+            {(lvl.mode === "and" || lvl.mode === "streetlamp") && (
+              <g transform="translate(210, 42)">
+                <path d="M-24,-18 H0 A18,18 0 0,1 0,18 H-24 Z" fill="#1e3a8a" stroke="#93c5fd" strokeWidth="2.5" />
+                <text x="-4" y="4" textAnchor="middle" fontSize="10" fontWeight="900" fill="#fff">AND</text>
+              </g>
+            )}
+            {lvl.mode === "ohm" && (
+              <g transform="translate(210, 42)">
+                <rect x="-36" y="-14" width="72" height="28" rx="6" fill="#b45309" stroke="#fde68a" strokeWidth="2" />
+                <rect x="-22" y="-14" width="6" height="28" fill="#ef4444" />
+                <rect x="-6" y="-14" width="6" height="28" fill="#111827" />
+                <rect x="10" y="-14" width="6" height="28" fill="#facc15" />
+                <text y="30" textAnchor="middle" fontSize="11" fontWeight="800" fill="#fde68a">R = {resistance}Ω · I = {currentMa}mA</text>
+              </g>
+            )}
+
+            {/* Switch indicators */}
+            {lvl.mode !== "ohm" && (
+              <g transform="translate(126, 42)">
+                <circle cx="0" cy="0" r="14" fill={s1 ? "#10b981" : "#334155"} stroke="#fff" strokeWidth="2" />
+                <text y="4" textAnchor="middle" fontSize="10" fontWeight="900" fill="#fff">{s1 ? "1" : "0"}</text>
+                <text y="-20" textAnchor="middle" fontSize="9" fontWeight="700" fill="#cbd5e1">S1</text>
+              </g>
+            )}
+            {(lvl.mode === "and" || lvl.mode === "streetlamp") && (
+              <g transform="translate(290, 42)">
+                <circle cx="0" cy="0" r="14" fill={lvl.mode === "streetlamp" ? (!s2 ? "#38bdf8" : "#f59e0b") : s2 ? "#10b981" : "#334155"} stroke="#fff" strokeWidth="2" />
+                <text y="4" textAnchor="middle" fontSize="9" fontWeight="900" fill="#fff">{lvl.mode === "streetlamp" ? (s2 ? "☀" : "☾") : s2 ? "1" : "0"}</text>
+                <text y="-20" textAnchor="middle" fontSize="9" fontWeight="700" fill="#cbd5e1">{lvl.mode === "streetlamp" ? "LDR" : "S2"}</text>
+              </g>
+            )}
+
+            {/* LED Bulb (Right) */}
+            <g transform="translate(374, 100)">
+              {ledOn && <circle r="34" fill="#fde047" opacity="0.35" className="animate-pulse" />}
+              <circle r="20" fill={ledBurned ? "#ef4444" : ledOn ? "#fde047" : "#334155"} stroke="#fff" strokeWidth="3" />
+              <text y="5" textAnchor="middle" fontSize="10" fontWeight="900" fill={ledOn ? "#713f12" : "#e2e8f0"}>
+                {ledBurned ? "🔥" : ledOn ? "ON" : "OFF"}
               </text>
             </g>
 
-            {/* Switch 1 */}
-            {cfg.hasSwitch1 && (
-              <g transform="translate(150, 40)">
-                <circle cx="0" cy="20" r="6" fill="#f59e0b" />
-                <circle cx="40" cy="20" r="6" fill="#f59e0b" />
-                <line
-                  x1="0"
-                  y1="20"
-                  x2={switch1 ? "40" : "30"}
-                  y2={switch1 ? "20" : "0"}
-                  stroke="#ef4444"
-                  strokeWidth="5"
-                />
-                <text x="20" y="45" textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="bold">
-                  SW1 ({switch1 ? "ON" : "OFF"})
-                </text>
-              </g>
+            {/* Electron Flow Dots */}
+            {ledOn && (
+              <circle r="5" fill="#38bdf8">
+                <animateMotion dur="1.8s" repeatCount="indefinite" path="M46,158 V42 H374 V158 Z" />
+              </circle>
             )}
-
-            {/* Switch 2 */}
-            {cfg.hasSwitch2 && (
-              <g transform="translate(280, 40)">
-                <circle cx="0" cy="20" r="6" fill="#f59e0b" />
-                <circle cx="40" cy="20" r="6" fill="#f59e0b" />
-                <line
-                  x1="0"
-                  y1="20"
-                  x2={switch2 ? "40" : "30"}
-                  y2={switch2 ? "20" : "0"}
-                  stroke="#3b82f6"
-                  strokeWidth="5"
-                />
-                <text x="20" y="45" textAnchor="middle" fill="#94a3b8" fontSize="11" fontWeight="bold">
-                  {level === 6 ? "Sunlight" : "SW2"} ({switch2 ? "ON" : "OFF"})
-                </text>
-              </g>
-            )}
-
-            {/* Resistor Component */}
-            {cfg.resistorNeeded && (
-              <g transform="translate(280, 95)">
-                <rect x="0" y="0" width="50" height="30" fill="#d97706" rx="4" />
-                <text x="25" y="20" textAnchor="middle" fill="#ffffff" fontSize="10" fontWeight="bold">
-                  {resistorValue}Ω
-                </text>
-              </g>
-            )}
-
-            {/* Output LED */}
-            <g transform="translate(430, 85)">
-              <circle
-                cx="20"
-                cy="25"
-                r="22"
-                fill={isLedOn ? "#f59e0b" : "#334155"}
-                stroke="#f59e0b"
-                strokeWidth="3"
-                className={isLedOn ? "animate-ping opacity-30" : ""}
-              />
-              <circle
-                cx="20"
-                cy="25"
-                r="18"
-                fill={isLedOn ? "#facc15" : "#1e293b"}
-                stroke="#f59e0b"
-                strokeWidth="2"
-              />
-              <text x="20" y="30" textAnchor="middle" fill={isLedOn ? "#000000" : "#94a3b8"} fontSize="12" fontWeight="black">
-                LED
-              </text>
-            </g>
           </svg>
         </div>
 
-        {/* Interactive Circuit Controls */}
-        <div className="w-full bg-card/80 border border-border/50 rounded-2xl p-4 space-y-4">
-          <div className="flex flex-wrap gap-3 justify-center">
-            {cfg.hasSwitch1 && (
-              <button
-                onClick={handleToggleSwitch1}
-                className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition flex items-center justify-center gap-2 ${
-                  switch1 ? "bg-emerald-500 text-white shadow-lg" : "bg-muted text-muted-foreground hover:bg-muted/80"
-                }`}
-              >
-                <Power className="h-4 w-4" /> Toggle Switch 1 ({switch1 ? "ON" : "OFF"})
+        {/* Interactive Controls */}
+        <div className="bg-card/90 rounded-2xl p-4 border border-border/60 space-y-3">
+          {lvl.mode === "ohm" ? (
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs font-bold">
+                <span>Resistor (<MathFormula tex="R" />) — Safe range: 15–35 mA</span>
+                <span className={ledBurned ? "text-rose-500" : ledOn ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600"}>
+                  {resistance}Ω → {currentMa} mA {ledBurned ? "(Burned!)" : ""}
+                </span>
+              </div>
+              <input type="range" min={50} max={800} step={10} value={resistance} onChange={(e) => setResistance(Number(e.target.value))} className="w-full accent-amber-500" />
+            </div>
+          ) : (
+            <div className="flex flex-wrap justify-center gap-3">
+              <button type="button" onClick={() => { gameAudio.playPop(); setS1((v) => !v); }} className={`px-5 py-2.5 rounded-xl font-bold text-xs transition ${s1 ? "bg-emerald-500 text-white" : "bg-muted text-foreground"}`}>
+                {lvl.mode === "streetlamp" ? "Power Switch (S1)" : "Switch S1"}: {s1 ? "ON (1)" : "OFF (0)"}
               </button>
-            )}
-
-            {cfg.hasSwitch2 && (
-              <button
-                onClick={handleToggleSwitch2}
-                className={`flex-1 py-3 px-4 rounded-xl font-bold text-sm transition flex items-center justify-center gap-2 ${
-                  switch2 ? "bg-emerald-500 text-white shadow-lg" : "bg-muted text-muted-foreground hover:bg-muted/80"
-                }`}
-              >
-                <Power className="h-4 w-4" /> Toggle {level === 6 ? "Sunlight Sensor" : "Switch 2"} ({switch2 ? "ON" : "OFF"})
-              </button>
-            )}
-          </div>
-
-          {cfg.resistorNeeded && (
-            <div className="space-y-1 pt-2">
-              <label className="text-xs font-bold text-muted-foreground flex justify-between">
-                <span>Protecting Resistor:</span>
-                <span className="text-amber-500 font-extrabold">{resistorValue} Ω</span>
-              </label>
-              <input
-                type="range"
-                min="50"
-                max="500"
-                step="10"
-                value={resistorValue}
-                onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  setResistorValue(val);
-                  checkVictory(switch1, switch2, val);
-                }}
-                className="w-full accent-amber-500"
-              />
+              {(lvl.mode === "and" || lvl.mode === "or" || lvl.mode === "streetlamp") && (
+                <button type="button" onClick={() => { gameAudio.playPop(); setS2((v) => !v); }} className={`px-5 py-2.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition ${s2 ? "bg-amber-500 text-white" : "bg-indigo-600 text-white"}`}>
+                  {lvl.mode === "streetlamp" ? (
+                    <>{s2 ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />} Sky: {s2 ? "Daylight" : "Night"}</>
+                  ) : (
+                    <>Switch S2: {s2 ? "ON (1)" : "OFF (0)"}</>
+                  )}
+                </button>
+              )}
             </div>
           )}
-        </div>
 
-        {/* Completion Banner */}
-        {isCompleted && (
-          <div className="w-full bg-amber-500/20 border border-amber-500/50 rounded-2xl p-4 text-center space-y-3 animate-in fade-in zoom-in duration-300">
-            <div className="flex items-center justify-center gap-2 text-amber-500 font-extrabold text-lg">
-              <CheckCircle2 className="h-6 w-6" /> Circuit Complete & Powered! (+25 XP)
-            </div>
-            <p className="text-xs text-muted-foreground">{cfg.explanation}</p>
-            {level < LEVELS.length && (
-              <button
-                onClick={() => {
-                  setLevel((prev) => prev + 1);
-                  setIsCompleted(false);
-                  setSwitch1(false);
-                  setSwitch2(false);
-                }}
-                className="bg-amber-500 hover:bg-amber-600 text-white font-bold px-6 py-2.5 rounded-xl text-sm transition shadow-lg inline-flex items-center gap-2"
-              >
-                Next Circuit Challenge <ArrowRight className="h-4 w-4" />
+          <div className="flex justify-center">
+            {!won ? (
+              <button type="button" onClick={check} className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-yellow-500 to-orange-600 text-white font-extrabold text-sm shadow-lg hover:scale-105 transition">
+                Test & Verify Circuit
+              </button>
+            ) : (
+              <button type="button" onClick={() => loadLevel(levelIdx + 1)} className="px-6 py-2.5 rounded-2xl bg-emerald-500 text-white font-extrabold text-sm shadow-lg flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4" />
+                {levelIdx + 1 < LEVELS.length ? "Next Circuit" : "Replay"}
+                <ArrowRight className="h-4 w-4" />
               </button>
             )}
           </div>
-        )}
+        </div>
       </div>
     </GameShell>
   );
