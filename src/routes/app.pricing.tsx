@@ -74,8 +74,9 @@ export function PricingPage() {
       name: "School & Partner",
       badge: "For Schools & EdTech Partners",
       description: "Multi-student classroom analytics, custom curriculum & institutional support.",
-      priceBDT: { monthly: 4999, annual: 45000 },
-      priceUSD: { monthly: 49.99, annual: 450 },
+      priceBDT: { monthly: 0, annual: 0 },
+      priceUSD: { monthly: 0, annual: 0 },
+      customPrice: true,
       popular: false,
       features: [
         "Up to 50 Student Sub-accounts Included",
@@ -207,12 +208,20 @@ export function PricingPage() {
 
                 {/* Price Display */}
                 <div className="py-2 border-y border-border/40 flex items-baseline gap-1">
-                  <span className="text-3xl md:text-4xl font-extrabold tracking-tight gradient-text">
-                    {currencySymbol}{price.toLocaleString()}
-                  </span>
-                  <span className="text-xs text-muted-foreground font-medium">
-                    /{billingCycle === "monthly" ? "month" : "year"}
-                  </span>
+                  {"customPrice" in plan && plan.customPrice ? (
+                    <span className="text-3xl md:text-4xl font-extrabold tracking-tight gradient-text">
+                      Custom
+                    </span>
+                  ) : (
+                    <>
+                      <span className="text-3xl md:text-4xl font-extrabold tracking-tight gradient-text">
+                        {currencySymbol}{price.toLocaleString()}
+                      </span>
+                      <span className="text-xs text-muted-foreground font-medium">
+                        /{billingCycle === "monthly" ? "month" : "year"}
+                      </span>
+                    </>
+                  )}
                 </div>
 
                 {/* Features List */}
