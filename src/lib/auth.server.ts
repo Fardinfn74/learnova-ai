@@ -4,7 +4,6 @@
 // Only asymmetric algorithms are accepted locally, which rules out "alg confusion" attacks.
 import { createClient } from "@supabase/supabase-js";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
-import { DEMO_USER_ID, isDemoBearerToken } from "./demo-token";
 
 export type AuthedUser = { userId: string; isAnonymous: boolean };
 
@@ -54,9 +53,6 @@ export async function verifyJwtLocally(
 
 export async function authenticateToken(token: string): Promise<AuthedUser | null> {
   if (!token || token.length > 4096) return null;
-  if (isDemoBearerToken(token)) {
-    return { userId: DEMO_USER_ID, isAnonymous: true };
-  }
   const local = await verifyJwtLocally(token);
   if (local) return local;
 

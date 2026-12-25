@@ -21,7 +21,7 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!loading && user) nav({ to: "/app/dashboard" });
+    if (!loading && user && !user.is_anonymous) nav({ to: "/app/dashboard" });
   }, [user, loading, nav]);
 
   async function onSubmit(e: React.FormEvent) {

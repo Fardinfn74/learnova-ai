@@ -54,6 +54,57 @@ export function isYouTubeApiConfigured(): boolean {
   return Boolean(process.env.YOUTUBE_API_KEY?.trim());
 }
 
+const DAY_MS = 86_400_000;
+/** Per-instance cache: one search costs 101 of the 10,000 daily quota units. */
+const searchCache = new Map<string, { at: number; value: YouTubeSearchResponse }>();
+
+type VideoItem = {
+  id: string;
+  snippet?: { title?: string; description?: string; channelTitle?: string; categoryId?: string };
+  contentDetails?: { duration?: string; contentRating?: { ytRating?: string } };
+  status?: { embeddable?: boolean; privacyStatus?: string };
+  statistics?: { viewCount?: string };
+};
+
+async function fetchDetails(ids: string[], apiKey: string): Promise<VideoItem[]> {
+  const url = new URL("https://www.googleapis.com/youtube/v3/videos");
+  url.searchParams.set("part", "snippet,contentDetails,status,statistics");
+  url.searchParams.set("id", ids.join(","));
+  url.searchParams.set("key", apiKey);
+  const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+  if (!res.ok) throw new Error(`YouTube details status ${res.status}`);
+  return ((await res.json()) as { items?: VideoItem[] }).items ?? [];
+}
+
+/** Returns null unless the video passes every check. */
+function toVideo(item: VideoItem, params: { subject?: string; grade?: string }): EducationalVideo | null {
+  if (item.contentDetails?.contentRating?.ytRating === "ytAgeRestricted") return null;
+  if (item.status && (item.status.embeddable === false || item.status.privacyStatus !== "public")) return null;
+  const title = item.snippet?.title ?? "";
+  const description = item.snippet?.description ?? "";
+  const channelTitle = item.snippet?.channelTitle ?? "";
+  const duration = parseIsoDuration(item.contentDetails?.duration);
+  const check = evaluateEducationalContent({ title, description, channelTitle, categoryId: item.snippet?.categoryId ?? "unknown", durationSeconds: duration });
+  if (!check.allowed || !duration) return null;
+  const combined = `${title} ${description}`;
+  return {
+    id: `yt-${item.id}`, youtubeId: item.id, title, description: description.slice(0, 320),
+    subject: params.subject || inferSubject(combined),
+    grade_band: (params.grade as EducationalVideo["grade_band"]) || "secondary",
+    language: inferLanguage(combined), duration_seconds: duration, view_count: Number(item.statistics?.viewCount ?? 0),
+    thumbnail_url: buildYouTubeThumb(item.id), video_url: buildEduEmbedUrl(item.id), source: "youtube_api",
+    education_score: check.score, trusted_channel: check.trusted, creator: { display_name: channelTitle, bio: check.reason }, concepts: [],
+  };
+}
+
+/** Server-side check for a single video id, so a typed URL cannot bypass the filter. */
+export async function fetchVerifiedVideo(youtubeId: string): Promise<EducationalVideo | null> {
+  const apiKey = process.env.YOUTUBE_API_KEY?.trim();
+  if (!apiKey || !/^[A-Za-z0-9_-]{11}$/.test(youtubeId)) return null;
+  const [item] = await fetchDetails([youtubeId], apiKey).catch(() => []);
+  return item ? toVideo(item, {}) : null;
+}
+
 export async function searchEducationalYouTubeVideos(params: {
   q?: string;
   subject?: string;
@@ -78,88 +129,29 @@ export async function searchEducationalYouTubeVideos(params: {
     }
   }
 
-  // If YOUTUBE_API_KEY is configured and user typed a search query, hit live YouTube Data API v3
   const apiKey = process.env.YOUTUBE_API_KEY?.trim();
   if (apiKey && query.length >= 2) {
+    const key = `${query.toLowerCase()}|${params.subject ?? ""}`;
+    const hit = searchCache.get(key);
+    if (hit && Date.now() - hit.at < DAY_MS) return hit.value;
     try {
-      const searchUrl = new URL("https://www.googleapis.com/youtube/v3/search");
-      searchUrl.searchParams.set("part", "snippet");
-      searchUrl.searchParams.set("type", "video");
-      searchUrl.searchParams.set("videoCategoryId", "27"); // Education ONLY
-      searchUrl.searchParams.set("safeSearch", "strict");
-      searchUrl.searchParams.set("videoEmbeddable", "true");
-      searchUrl.searchParams.set("videoDuration", "medium"); // Excludes <4m clickbait/Shorts; learners get focused lessons
-      searchUrl.searchParams.set("maxResults", String(Math.min(20, params.maxResults ?? 12)));
-      searchUrl.searchParams.set("q", `${query} ${params.subject && params.subject !== "all" ? params.subject.replace(/_/g, " ") : ""} lesson tutorial`.trim());
-      searchUrl.searchParams.set("key", apiKey);
-
-      const sRes = await fetch(searchUrl, { signal: AbortSignal.timeout(7000) });
-      if (!sRes.ok) throw new Error(`YouTube search status ${sRes.status}`);
-      const sJson = (await sRes.json()) as {
-        items?: Array<{ id?: { videoId?: string }; snippet?: { title?: string; description?: string; channelTitle?: string } }>;
-      };
-
-      const ids = (sJson.items ?? []).map((i) => i.id?.videoId).filter((x): x is string => Boolean(x));
-      if (!ids.length) {
-        return { mode: "live_youtube_api", blockedCount: 0, videos: [], apiConfigured };
-      }
-
-      const vUrl = new URL("https://www.googleapis.com/youtube/v3/videos");
-      vUrl.searchParams.set("part", "snippet,contentDetails,statistics");
-      vUrl.searchParams.set("id", ids.join(","));
-      vUrl.searchParams.set("key", apiKey);
-      const vRes = await fetch(vUrl, { signal: AbortSignal.timeout(7000) });
-      if (!vRes.ok) throw new Error(`YouTube details status ${vRes.status}`);
-      const vJson = (await vRes.json()) as {
-        items?: Array<{
-          id: string;
-          snippet?: { title?: string; description?: string; channelTitle?: string; categoryId?: string };
-          contentDetails?: { duration?: string };
-          statistics?: { viewCount?: string };
-        }>;
-      };
-
-      let blockedCount = 0;
-      const accepted: EducationalVideo[] = [];
-      for (const item of vJson.items ?? []) {
-        const title = item.snippet?.title ?? "";
-        const description = item.snippet?.description ?? "";
-        const channelTitle = item.snippet?.channelTitle ?? "Verified Educator";
-        const duration = parseIsoDuration(item.contentDetails?.duration);
-        const evalResult = evaluateEducationalContent({
-          title,
-          description,
-          channelTitle,
-          categoryId: item.snippet?.categoryId,
-          durationSeconds: duration,
-        });
-        if (!evalResult.allowed) {
-          blockedCount += 1;
-          continue;
-        }
-        const combined = `${title} ${description}`;
-        accepted.push({
-          id: `yt-${item.id}`,
-          youtubeId: item.id,
-          title,
-          description: description.slice(0, 320),
-          subject: params.subject || inferSubject(combined),
-          grade_band: (params.grade as EducationalVideo["grade_band"]) || "secondary",
-          language: inferLanguage(combined),
-          duration_seconds: duration,
-          view_count: Number(item.statistics?.viewCount ?? 0),
-          thumbnail_url: buildYouTubeThumb(item.id),
-          video_url: buildEduEmbedUrl(item.id),
-          source: "youtube_api",
-          education_score: evalResult.score,
-          trusted_channel: evalResult.trusted,
-          creator: { display_name: channelTitle, bio: evalResult.reason },
-          concepts: [],
-        });
-      }
-
-      accepted.sort((a, b) => Number(b.trusted_channel) - Number(a.trusted_channel) || b.education_score - a.education_score);
-      return { mode: "live_youtube_api", blockedCount, videos: accepted, apiConfigured };
+      const url = new URL("https://www.googleapis.com/youtube/v3/search");
+      const topic = params.subject && params.subject !== "all" ? params.subject.replace(/_/g, " ") : "";
+      for (const [k, v] of Object.entries({
+        part: "snippet", type: "video", videoCategoryId: "27", safeSearch: "strict", videoEmbeddable: "true",
+        maxResults: String(Math.min(20, params.maxResults ?? 12)), q: `${query} ${topic} lesson`.replace(/\s+/g, " ").trim(), key: apiKey,
+      })) url.searchParams.set(k, v);
+      const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+      if (!res.ok) throw new Error(`YouTube search status ${res.status}`);
+      const json = (await res.json()) as { items?: Array<{ id?: { videoId?: string } }> };
+      const ids = (json.items ?? []).map((i) => i.id?.videoId).filter((x): x is string => Boolean(x));
+      const details = ids.length ? await fetchDetails(ids, apiKey) : [];
+      const videos = details.map((d) => toVideo(d, params)).filter((v): v is EducationalVideo => v !== null);
+      videos.sort((a, b) => Number(b.trusted_channel) - Number(a.trusted_channel) || b.education_score - a.education_score);
+      const value: YouTubeSearchResponse = { mode: "live_youtube_api", blockedCount: details.length - videos.length, videos, apiConfigured };
+      if (searchCache.size >= 200) searchCache.clear();
+      searchCache.set(key, { at: Date.now(), value });
+      return value;
     } catch (e) {
       console.warn("[youtube.server] live search failed, falling back to curated catalog:", e instanceof Error ? e.message : e);
     }

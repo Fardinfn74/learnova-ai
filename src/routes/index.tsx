@@ -37,8 +37,8 @@ function Landing() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();
 
-  const handleStartJudgeDemo = () => {
-    startDemoTrial();
+  const handleStartJudgeDemo = async () => {
+    await startDemoTrial();
     navigate({ to: "/app/dashboard" });
   };
 

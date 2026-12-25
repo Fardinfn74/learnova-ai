@@ -1,354 +1,154 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/use-auth";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { createBattleQuestions } from "@/lib/learn-ai.functions";
-import { awardXp } from "@/lib/learnova.functions";
-import { useQueryClient } from "@tanstack/react-query";
-import { Sparkles, Swords, Trophy, Loader2, AlertCircle } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Check, Loader2, Swords, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { createBattle } from "@/lib/learn-ai.functions";
+import { rpc } from "@/lib/rpc";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/app/battle")({ component: BattlePage });
 
-type Question = { question: string; options: string[]; correct_index: number; explanation: string };
-type Battle = { 
-  id: string; 
-  topic: string; 
-  status: "waiting" | "playing" | "finished"; 
-  player1_id: string; 
-  player2_id: string | null;
-  player1_score: number;
-  player2_score: number;
-  questions: Question[];
+type OpenBattle = { id: string; topic: string; host_name: string; is_mine: boolean };
+type BattleState = {
+  id: string; topic: string; status: "waiting" | "playing" | "finished" | "abandoned"; question_count: number;
+  my_score: number; opp_score: number; my_answered: number; opp_answered: number; opponent_name: string | null;
+  question: { idx: number; question: string; options: string[] } | null;
 };
+type AnswerResult = { correct: boolean; correct_index: number; explanation: string };
+
+const ring = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+const primary = cn("min-h-11 rounded-xl bg-primary px-5 font-semibold text-primary-foreground disabled:opacity-50", ring);
 
 function BattlePage() {
-  const { user } = useAuth();
   const qc = useQueryClient();
-  const getQuestions = useServerFn(createBattleQuestions);
-  const award = useServerFn(awardXp);
-
-  const [battles, setBattles] = useState<Battle[]>([]);
-  const [activeBattle, setActiveBattle] = useState<Battle | null>(null);
-  
+  const create = useServerFn(createBattle);
+  const [battleId, setBattleId] = useState<string | null>(null);
   const [topic, setTopic] = useState("");
   const [busy, setBusy] = useState(false);
-  
-  // Quiz state
-  const [currentQIndex, setCurrentQIndex] = useState(0);
-  const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
-  const [showExplanation, setShowExplanation] = useState(false);
+  const [feedback, setFeedback] = useState<(AnswerResult & { chosen: number }) | null>(null);
+
+  const lobby = useQuery({ queryKey: ["battles", "open"], queryFn: () => rpc<OpenBattle[]>("list_open_battles"), enabled: !battleId, refetchInterval: 4000 });
+  const state = useQuery({
+    queryKey: ["battles", "state", battleId],
+    queryFn: () => rpc<BattleState>("get_battle_state", { p_battle_id: battleId }),
+    enabled: !!battleId,
+    refetchInterval: (q) => (q.state.data && ["finished", "abandoned"].includes(q.state.data.status) ? false : 3000),
+  });
+  const s = state.data;
+
+  // Realtime nudges an immediate refresh; the 3 s poll above covers a dropped socket.
+  useEffect(() => {
+    if (!battleId) return;
+    const ch = supabase.channel(`battle:${battleId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "battles", filter: `id=eq.${battleId}` }, () => void qc.invalidateQueries({ queryKey: ["battles", "state", battleId] }))
+      .subscribe();
+    return () => { void supabase.removeChannel(ch); };
+  }, [battleId, qc]);
 
   useEffect(() => {
-    fetchLobby();
-    
-    // Subscribe to all battle changes
-    const channel = supabase.channel("public:battles")
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'battles' }, payload => {
-        if (payload.eventType === 'INSERT') {
-          setBattles(prev => [payload.new as Battle, ...prev]);
-        } else if (payload.eventType === 'UPDATE') {
-          const updated = payload.new as Battle;
-          setBattles(prev => prev.map(b => b.id === updated.id ? updated : b).filter(b => b.status === "waiting"));
-          
-          // Update active battle if we are in it
-          setActiveBattle(prev => {
-            if (prev?.id === updated.id) {
-              // If status changed to finished, handle end game
-              return updated;
-            }
-            return prev;
-          });
-        }
-      })
-      .subscribe();
+    if (s?.status === "finished") void qc.invalidateQueries({ queryKey: ["profile"] });
+  }, [s?.status, qc]);
 
-    return () => { supabase.removeChannel(channel); };
-  }, []);
+  const leave = () => { setBattleId(null); setFeedback(null); void qc.invalidateQueries({ queryKey: ["battles", "open"] }); };
 
-  const fetchLobby = async () => {
-    const { data } = await supabase.from("battles").select("*").eq("status", "waiting").order("created_at", { ascending: false });
-    if (data) setBattles(data as unknown as Battle[]);
-  };
-
-  const createBattle = async () => {
-    if (!topic.trim() || !user) return toast.error("Enter a topic!");
+  async function run(action: () => Promise<void>) {
     setBusy(true);
-    
+    try { await action(); } catch (e) { toast.error(e instanceof Error ? e.message : "Something went wrong."); } finally { setBusy(false); }
+  }
+  const start = () => run(async () => { const { id } = await create({ data: { topic: topic.trim() } }); setBattleId(id); });
+  const join = (id: string) => run(async () => { await rpc("join_battle", { p_battle_id: id }); setBattleId(id); });
+  const cancel = () => run(async () => { await rpc("cancel_battle", { p_battle_id: battleId }); leave(); });
+
+  async function answer(choice: number) {
+    if (!s?.question || feedback) return;
     try {
-      const questions = await getQuestions({ data: { topic: topic.trim() } });
-      const { data, error } = await supabase.from("battles").insert({
-        topic: topic.trim(),
-        player1_id: user.id,
-        questions
-      }).select().single();
-      
-      if (error) throw error;
-      setActiveBattle(data as unknown as Battle);
+      // The server holds the correct answer and computes both scores.
+      const r = await rpc<AnswerResult>("answer_battle", { p_battle_id: s.id, p_idx: s.question.idx, p_choice: choice });
+      setFeedback({ ...r, chosen: choice });
+      window.setTimeout(() => { setFeedback(null); void qc.invalidateQueries({ queryKey: ["battles", "state", s.id] }); }, 2200);
     } catch (e) {
-      console.error(e);
-      toast.error(e instanceof Error ? e.message : "Failed to create battle");
-    } finally {
-      setBusy(false);
+      toast.error(e instanceof Error ? e.message : "Answer could not be saved.");
     }
-  };
-
-  const joinBattle = async (b: Battle) => {
-    if (!user) return;
-    setBusy(true);
-    const { data, error } = await supabase.from("battles")
-      .update({ player2_id: user.id, status: "playing" })
-      .eq("id", b.id)
-      .select().single();
-      
-    if (error) {
-      toast.error("Failed to join. Someone else might have taken it!");
-    } else {
-      setActiveBattle(data as unknown as Battle);
-      setCurrentQIndex(0);
-      setSelectedOpt(null);
-      setShowExplanation(false);
-    }
-    setBusy(false);
-  };
-
-  const submitAnswer = async (optIndex: number) => {
-    if (!activeBattle || !user || showExplanation) return;
-    
-    const isPlayer1 = activeBattle.player1_id === user.id;
-    const isCorrect = activeBattle.questions[currentQIndex].correct_index === optIndex;
-    
-    setSelectedOpt(optIndex);
-    setShowExplanation(true);
-
-    if (isCorrect) {
-      const updateField = isPlayer1 ? { player1_score: activeBattle.player1_score + 1 } : { player2_score: activeBattle.player2_score + 1 };
-      await supabase.from("battles").update(updateField).eq("id", activeBattle.id);
-    }
-
-    setTimeout(async () => {
-      if (currentQIndex < activeBattle.questions.length - 1) {
-        setCurrentQIndex(prev => prev + 1);
-        setSelectedOpt(null);
-        setShowExplanation(false);
-      } else {
-        // Game over
-        const { data } = await supabase.from("battles").update({ status: "finished" }).eq("id", activeBattle.id).select().single();
-        if (data) setActiveBattle(data as unknown as Battle);
-        
-        // Award XP (Winner gets 100, Loser gets 20)
-        // Check if we won
-        if (data) {
-          const finalMe = isPlayer1 ? data.player1_score : data.player2_score;
-          const finalThem = isPlayer1 ? data.player2_score : data.player1_score;
-          if (finalMe > finalThem) {
-            await award({ data: { amount: 50, reason: "Won a Brain Battle!" } });
-            toast.success("You won! +50 XP 🏆");
-          } else if (finalMe === finalThem) {
-             await award({ data: { amount: 25, reason: "Tied a Brain Battle!" } });
-             toast.info("It's a tie! +25 XP");
-          } else {
-            await award({ data: { amount: 10, reason: "Played a Brain Battle" } });
-            toast.info("You lost, but nice try! +10 XP");
-          }
-          qc.invalidateQueries({ queryKey: ["profile"] });
-          qc.invalidateQueries({ queryKey: ["xp"] });
-        }
-      }
-    }, 2000); // 2 second pause to read explanation
-  };
-
-  const leaveBattle = () => {
-    setActiveBattle(null);
-    setCurrentQIndex(0);
-    setSelectedOpt(null);
-    setShowExplanation(false);
-    fetchLobby();
-  };
-
-  // ----- UI STATES -----
-
-  if (activeBattle?.status === "waiting") {
-    return (
-      <div className="min-h-[calc(100vh-80px)] grid place-items-center p-6">
-        <div className="glass rounded-3xl p-10 max-w-md w-full text-center shadow-[0_0_50px_rgba(var(--primary),0.2)]">
-          <div className="h-20 w-20 mx-auto rounded-full bg-primary/20 grid place-items-center text-primary mb-6 animate-pulse">
-            <Swords className="h-10 w-10" />
-          </div>
-          <h2 className="text-2xl font-bold mb-2">Waiting for opponent...</h2>
-          <p className="text-muted-foreground mb-8">Topic: {activeBattle.topic}</p>
-          <div className="flex items-center justify-center gap-2 text-sm text-primary font-medium">
-            <Loader2 className="h-4 w-4 animate-spin" /> Matchmaking...
-          </div>
-          <button onClick={() => supabase.from("battles").delete().eq("id", activeBattle.id).then(leaveBattle)} className="mt-8 text-sm text-muted-foreground hover:text-foreground underline underline-offset-4 transition">
-            Cancel Battle
-          </button>
-        </div>
-      </div>
-    );
   }
 
-  if (activeBattle && (activeBattle.status === "playing" || activeBattle.status === "finished")) {
-    const isPlayer1 = activeBattle.player1_id === user?.id;
-    const myScore = isPlayer1 ? activeBattle.player1_score : activeBattle.player2_score;
-    const opponentScore = isPlayer1 ? activeBattle.player2_score : activeBattle.player1_score;
-    
-    if (activeBattle.status === "finished") {
-      const won = myScore > opponentScore;
-      const tied = myScore === opponentScore;
-      return (
-        <div className="min-h-[calc(100vh-80px)] grid place-items-center p-6">
-          <div className="glass rounded-3xl p-10 max-w-md w-full text-center shadow-glow">
-            <Trophy className={cn("h-20 w-20 mx-auto mb-6", won ? "text-yellow-500" : tied ? "text-blue-500" : "text-muted-foreground")} />
-            <h2 className="text-3xl font-bold mb-2">{won ? "Victory!" : tied ? "It's a Tie!" : "Defeat"}</h2>
-            <p className="text-xl font-medium mb-8 text-muted-foreground">Score: {myScore} - {opponentScore}</p>
-            <button onClick={leaveBattle} className="w-full py-3 rounded-xl gradient-hero font-bold text-white hover:scale-105 transition shadow-glow">
-              Return to Lobby
-            </button>
-          </div>
-        </div>
-      );
-    }
+  const center = (children: React.ReactNode) => (
+    <div className="grid min-h-[calc(100vh-80px)] place-items-center p-6"><div className="w-full max-w-md rounded-3xl border border-border/60 bg-card/80 p-10 text-center">{children}</div></div>
+  );
 
-    const q = activeBattle.questions[currentQIndex];
-    return (
-      <div className="max-w-4xl mx-auto p-6 md:p-10 min-h-[calc(100vh-80px)] flex flex-col">
-        {/* Battle Header */}
-        <div className="flex items-center justify-between glass rounded-2xl p-4 mb-8">
-          <div className="text-center w-1/3">
-            <div className="text-xs text-muted-foreground font-bold uppercase tracking-wider">You</div>
-            <div className="text-3xl font-bold text-primary">{myScore}</div>
-          </div>
-          <div className="text-center w-1/3 shrink-0">
-            <Swords className="h-6 w-6 mx-auto text-muted-foreground/50 mb-1" />
-            <div className="text-xs font-semibold text-muted-foreground bg-muted px-2 py-1 rounded-full inline-block">
-              Q {currentQIndex + 1} / {activeBattle.questions.length}
-            </div>
-          </div>
-          <div className="text-center w-1/3">
-            <div className="text-xs text-muted-foreground font-bold uppercase tracking-wider">Opponent</div>
-            <div className="text-3xl font-bold text-destructive">{opponentScore}</div>
-          </div>
-        </div>
+  if (battleId && !s) return center(state.isError ? <button onClick={leave} className={primary}>Back to lobby</button> : <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" aria-label="Loading battle" />);
 
-        {/* Question Area */}
-        <div className="flex-1 max-w-2xl mx-auto w-full">
-          <h2 className="text-xl md:text-2xl font-bold text-center mb-8">{q.question}</h2>
-          
+  if (battleId && s?.status === "waiting") return center(<>
+    <Swords className="mx-auto h-12 w-12 text-primary" aria-hidden="true" />
+    <h1 className="mt-4 text-2xl font-bold">Waiting for an opponent</h1>
+    <p className="mt-1 text-muted-foreground">Topic: {s.topic}</p>
+    <p className="mt-4 text-sm text-muted-foreground">Testing alone? Open Learnova in a private window and join this battle from the lobby.</p>
+    <button onClick={cancel} disabled={busy} className={cn("mt-6 text-sm underline underline-offset-4", ring)}>Cancel battle</button>
+  </>);
+
+  if (battleId && s && (s.status === "finished" || s.status === "abandoned")) return center(<>
+    <Trophy className={cn("mx-auto h-16 w-16", s.my_score > s.opp_score ? "text-amber-500" : "text-muted-foreground")} aria-hidden="true" />
+    <h1 className="mt-4 text-3xl font-bold">{s.status === "abandoned" ? "Battle ended early" : s.my_score > s.opp_score ? "You won" : s.my_score === s.opp_score ? "It is a tie" : "Good try"}</h1>
+    <p className="mt-2 text-lg text-muted-foreground">You {s.my_score}, {s.opponent_name ?? "opponent"} {s.opp_score}</p>
+    <button onClick={leave} className={cn(primary, "mt-6 w-full")}>Back to the lobby</button>
+  </>);
+
+  if (battleId && s) return (
+    <div className="mx-auto max-w-2xl p-6 md:p-10">
+      <div className="mb-8 flex items-center justify-between rounded-2xl border border-border/60 bg-card/70 p-4">
+        <div className="text-center"><div className="text-xs text-muted-foreground">You</div><div className="text-3xl font-bold text-primary">{s.my_score}</div></div>
+        <div className="text-center text-sm text-muted-foreground">{s.topic}<br />{s.my_answered} of {s.question_count} answered</div>
+        <div className="text-center"><div className="text-xs text-muted-foreground">{s.opponent_name ?? "Opponent"}</div><div className="text-3xl font-bold">{s.opp_score}</div></div>
+      </div>
+      {!s.question ? (
+        <p role="status" className="text-center text-muted-foreground">You are done. Waiting for your opponent ({s.opp_answered} of {s.question_count}).</p>
+      ) : (
+        <>
+          <h1 className="mb-6 text-center text-xl font-bold">{s.question.question}</h1>
           <div className="grid gap-3">
-            {q.options.map((opt, i) => {
-              const isCorrect = q.correct_index === i;
-              const isSelected = selectedOpt === i;
-              let btnClass = "glass border-border/50 hover:border-primary/50 hover:bg-sidebar-accent";
-              
-              if (showExplanation) {
-                if (isCorrect) btnClass = "bg-green-500/20 border-green-500 text-green-700 dark:text-green-400";
-                else if (isSelected) btnClass = "bg-red-500/20 border-red-500 text-red-700 dark:text-red-400";
-                else btnClass = "opacity-50 glass";
-              }
-
+            {s.question.options.map((opt, i) => {
+              const right = feedback?.correct_index === i;
+              const wrong = feedback?.chosen === i && !feedback.correct;
               return (
-                <button
-                  key={i}
-                  disabled={showExplanation}
-                  onClick={() => submitAnswer(i)}
-                  className={cn("w-full text-left p-4 rounded-xl border transition-all duration-200", btnClass)}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-lg bg-background/50 grid place-items-center font-bold text-sm shrink-0">
-                      {["A", "B", "C", "D"][i]}
-                    </div>
-                    <span className="font-medium">{opt}</span>
-                  </div>
+                <button key={i} disabled={!!feedback} onClick={() => answer(i)}
+                  className={cn("flex min-h-14 items-center gap-3 rounded-xl border p-4 text-left", ring, !feedback && "bg-card hover:bg-muted", right && "border-emerald-600 bg-emerald-600/15", wrong && "border-red-600 bg-red-600/15")}>
+                  <span className="font-bold">{"ABCD"[i]}</span><span className="flex-1">{opt}</span>
+                  {right && <Check className="h-5 w-5 text-emerald-600" aria-label="Correct answer" />}
+                  {wrong && <X className="h-5 w-5 text-red-600" aria-label="Wrong" />}
                 </button>
               );
             })}
           </div>
+          {feedback && <p role="status" className="mt-4 rounded-xl bg-primary/10 p-4 text-sm"><strong>{feedback.correct ? "Correct. " : "Not quite. "}</strong>{feedback.explanation}</p>}
+        </>
+      )}
+    </div>
+  );
 
-          {showExplanation && (
-            <div className="mt-6 p-4 rounded-xl bg-primary/10 border border-primary/20 text-sm animate-in fade-in slide-in-from-bottom-2">
-              <div className="font-bold flex items-center gap-2 mb-1">
-                <AlertCircle className="h-4 w-4" /> Explanation
-              </div>
-              <p className="text-muted-foreground">{q.explanation}</p>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  // Lobby
   return (
-    <div className="p-6 md:p-10 max-w-5xl mx-auto flex flex-col min-h-[calc(100vh-80px)]">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-8 shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-rose-500 to-orange-500 grid place-items-center text-white shadow-glow">
-            <Swords className="h-6 w-6"/>
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold">Brain Battles</h1>
-            <p className="text-sm text-muted-foreground">Challenge others to a live 1v1 AI-generated quiz.</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid md:grid-cols-3 gap-6">
-        {/* Create Battle */}
-        <div className="md:col-span-1 flex flex-col gap-4">
-          <div className="glass rounded-2xl p-5 shadow-glow">
-            <h2 className="font-semibold mb-3 flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-primary" /> Start a Battle
-            </h2>
-            <input 
-              value={topic}
-              onChange={e => setTopic(e.target.value)}
-              placeholder="e.g. World War 2, Python, Space"
-              className="w-full bg-background border border-border/50 rounded-xl px-4 py-2.5 text-sm mb-3 focus:outline-none focus:border-primary/50"
-            />
-            <button 
-              onClick={createBattle} 
-              disabled={busy || !topic.trim()}
-              className="w-full py-2.5 rounded-xl gradient-hero font-semibold text-primary-foreground disabled:opacity-50 transition hover:scale-[1.02] flex items-center justify-center gap-2"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin"/> : null}
-              Create Match
-            </button>
-          </div>
-        </div>
-
-        {/* Lobbies */}
-        <div className="md:col-span-2">
-          <div className="glass rounded-2xl p-5 min-h-[400px]">
-            <h2 className="font-semibold mb-4">Waiting for Opponents</h2>
-            
-            {battles.length === 0 ? (
-              <div className="text-center text-muted-foreground py-10 opacity-70">
-                <Trophy className="h-12 w-12 mx-auto mb-3 opacity-50" />
-                <p>No battles currently waiting.</p>
-                <p className="text-sm mt-1">Start one and wait for a challenger!</p>
-              </div>
-            ) : (
-              <div className="grid gap-3">
-                {battles.map(b => (
-                  <div key={b.id} className="glass bg-background/50 border border-border/30 rounded-xl p-4 flex items-center justify-between hover:bg-sidebar-accent transition">
-                    <div>
-                      <div className="font-bold text-lg">{b.topic}</div>
-                      <div className="text-xs text-primary font-medium mt-1 uppercase tracking-wider flex items-center gap-1">
-                        <Loader2 className="h-3 w-3 animate-spin" /> Waiting for player 2
-                      </div>
-                    </div>
-                    <button onClick={() => joinBattle(b)} disabled={busy || b.player1_id === user?.id} className="px-5 py-2 rounded-lg bg-primary text-primary-foreground font-semibold hover:scale-105 transition disabled:opacity-50 disabled:hover:scale-100 shadow-glow">
-                      Join Battle
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+    <div className="mx-auto max-w-5xl p-6 md:p-10">
+      <h1 className="text-2xl font-bold">Brain battles</h1>
+      <p className="mb-6 text-sm text-muted-foreground">A live 1 v 1 quiz. Questions are written by AI and scored on the server.</p>
+      <div className="grid gap-6 md:grid-cols-3">
+        <form onSubmit={(e) => { e.preventDefault(); void start(); }} className="rounded-2xl border border-border/60 bg-card/70 p-5">
+          <label htmlFor="topic" className="mb-2 block font-semibold">Start a battle</label>
+          <input id="topic" value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={100} placeholder="For example: photosynthesis" className={cn("mb-3 w-full rounded-xl border bg-background px-4 py-2.5 text-sm", ring)} />
+          <button disabled={busy || topic.trim().length < 2} className={cn(primary, "w-full")}>{busy ? "Working..." : "Create match"}</button>
+        </form>
+        <section className="rounded-2xl border border-border/60 bg-card/70 p-5 md:col-span-2">
+          <h2 className="mb-4 font-semibold">Waiting for opponents</h2>
+          {!lobby.data?.length && <p className="py-8 text-center text-sm text-muted-foreground">{lobby.isError ? "The lobby could not load." : "No one is waiting right now. Start a battle and invite a friend."}</p>}
+          <ul className="grid gap-3">
+            {lobby.data?.map((b) => (
+              <li key={b.id} className="flex items-center justify-between gap-3 rounded-xl border border-border/50 p-4">
+                <div><div className="font-bold">{b.topic}</div><div className="text-sm text-muted-foreground">Hosted by {b.host_name}</div></div>
+                <button onClick={() => join(b.id)} disabled={busy || b.is_mine} className={primary}>{b.is_mine ? "Your match" : "Join"}</button>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
     </div>
   );

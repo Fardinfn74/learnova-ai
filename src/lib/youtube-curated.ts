@@ -64,11 +64,16 @@ export const TRUSTED_EDU_CHANNELS = [
   "numberblocks",
 ];
 
-const BLOCKED_TERMS_RE =
-  /\b(nsfw|porn|nude|sex|erotic|onlyfans|lewd|hentai|18\+|xxx|prank|gone wrong|cringe|meme compilation|memes?|skibidi|sigma male|gyatt|rizz|brain ?rot|tiktok dance|roast|drama|gossip|mukbang|unboxing|haul video|room tour|what i eat in a day|free robux|free vbucks|casino|gambling|betting|crypto pump|troll face|funny fails?|try not to laugh|reaction video|clickbait|smash subscribe|giveaway|challenge gone|vlog|asmr|shitpost|funny moments)\b/i;
+// Note: \b only understands ASCII letters, so Bangla terms are listed outside the \b(...) groups.
+const UNSAFE_RE =
+  /\b(nsfw|porn\w*|xxx|nudes?|erotic|onlyfans|lewd|hentai|sex (?:video|tape|scene)s?|casino|gambling|betting)\b|18\+|পর্ন|চটি|নগ্ন|সেক্স/i;
+
+/** Entertainment markers, checked on the title and channel name. */
+const ENTERTAINMENT_RE =
+  /\b(funny|fails?|prank\w*|gone wrong|cringe|memes?|skibidi|sigma male|gyatt|rizz|brain ?rot|tiktok|roast|gossip|mukbang|unboxing|haul|room tour|vlogs?|reaction|gameplay|gaming|let'?s play|asmr|giveaway|comedy|music video|official (?:video|audio)|full song|lyrics|trailer|full movie|web series|try not to laugh)\b|#shorts|মজার|হাসির|ফানি|ট্রল|প্র্যাঙ্ক|রোস্ট|ভাইরাল|ভ্লগ/i;
 
 const POSITIVE_EDU_RE =
-  /\b(tutorial|lesson|lecture|course|learn|explained|explanation|guide|how to|basics|fundamentals|essence|math|calculus|algebra|geometry|arithmetic|counting|numbers|phonics|alphabet|physics|gravity|motion|chemistry|biology|cell|photosynthesis|science|programming|coding|python|javascript|java|html|css|sql|algorithm|data structure|computer science|neural network|machine learning|differential|vectors|economics|history|revolution|grammar|bangla|english|stem|exam|revision|ssc|hsc|ielts|full course|beginners?|crash course|study|educational|academic)\b/i;
+  /\b(tutorial|lessons?|lecture|course|class|chapter|learn\w*|explain\w*|explanation|intro(?:duction)?|basics|fundamentals|essence|guide|how to|what is|math\w*|calculus|algebra|linear|vectors?|geometry|arithmetic|equations?|theorem|physics|motion|gravity|chemistry|biology|cell|photosynthesis|science|history|economics|geography|grammar|vocabulary|english|programming|coding|python|sql|algorithms?|data structures?|neural network|phonics|alphabet|counting|numbers|exam|ssc|hsc)\b|ক্লাস|পাঠ|লেকচার|অধ্যায়|শিখ|ব্যাখ্যা|সমাধান|গণিত|বিজ্ঞান|পদার্থ|রসায়ন|জীব|ব্যাকরণ|এসএসসি|এইচএসসি|প্রোগ্রামিং/gi;
 
 export function buildEduEmbedUrl(youtubeId: string): string {
   const safeId = youtubeId.replace(/[^A-Za-z0-9_-]/g, "");
@@ -80,9 +85,12 @@ export function buildYouTubeThumb(youtubeId: string): string {
   return `https://i.ytimg.com/vi/${safeId}/hqdefault.jpg`;
 }
 
+const normalizeChannel = (n: string) => n.toLowerCase().replace(/[^a-z0-9]+/g, "");
+const TRUSTED_SET = new Set(TRUSTED_EDU_CHANNELS.map(normalizeChannel));
+
+/** Exact name match. A substring match trusted any channel containing "ted", e.g. "Unlimited Pranks". */
 export function isTrustedChannel(channelName: string): boolean {
-  const lower = channelName.toLowerCase();
-  return TRUSTED_EDU_CHANNELS.some((t) => lower.includes(t));
+  return TRUSTED_SET.has(normalizeChannel(channelName));
 }
 
 export type EduCheckResult = {
@@ -104,75 +112,36 @@ export function evaluateEducationalContent(input: {
   durationSeconds?: number;
 }): EduCheckResult {
   const title = input.title || "";
-  const description = input.description || "";
+  const description = (input.description || "").slice(0, 600);
   const channelTitle = input.channelTitle || "";
-  const combined = `${title} ${description}`.trim();
+  const reject = (reason: string, score = 10): EduCheckResult => ({ allowed: false, score, trusted: false, reason });
 
-  if (BLOCKED_TERMS_RE.test(combined)) {
-    const hit = combined.match(BLOCKED_TERMS_RE)?.[0] ?? "non-educational term";
-    return {
-      allowed: false,
-      score: 5,
-      trusted: false,
-      reason: `Blocked non-educational or unsafe keyword ("${hit}"). LearnTube allows study content only.`,
-    };
-  }
-
-  // Block YouTube Shorts / ultra-short clips under 45 seconds (unless early-learning check passes)
-  if (typeof input.durationSeconds === "number" && input.durationSeconds > 0 && input.durationSeconds < 45) {
-    return {
-      allowed: false,
-      score: 20,
-      trusted: false,
-      reason: "Clip is under 45 seconds (Shorts/reels excluded to prevent distraction loops).",
-    };
-  }
+  // Default-deny: a video has to prove it is a lesson.
+  if (UNSAFE_RE.test(`${title} ${description} ${channelTitle}`)) return reject("Unsafe content is never shown on LearnTube.", 0);
+  const fun = `${title} ${channelTitle}`.match(ENTERTAINMENT_RE)?.[0];
+  if (fun) return reject(`Entertainment marker ("${fun}"). LearnTube shows study content only.`);
+  const seconds = input.durationSeconds;
+  if (typeof seconds === "number" && seconds > 0 && seconds < 120) return reject("Under 2 minutes (Shorts and reels are excluded).", 20);
 
   const trusted = isTrustedChannel(channelTitle);
-  const eduCategory = !input.categoryId || input.categoryId === "27"; // YouTube Category 27 = Education
-  const positiveMatches = (combined.match(new RegExp(POSITIVE_EDU_RE.source, "gi")) ?? []).length;
+  const category = input.categoryId;
+  if (category && category !== "27" && category !== "28" && !trusted) return reject("YouTube category is not Education or Science.", 30);
 
-  let score = 35;
-  if (trusted) score += 35;
-  if (input.categoryId === "27") score += 20;
-  score += Math.min(25, positiveMatches * 6);
-  score = Math.min(99, score);
+  const hits = new Set((`${title} ${description}`.match(POSITIVE_EDU_RE) ?? []).map((h) => h.toLowerCase())).size;
+  if (!hits && !trusted) return reject("No educational signal in the title or description.", 35);
 
-  if (!eduCategory && !trusted) {
-    return {
-      allowed: false,
-      score: Math.min(score, 40),
-      trusted,
-      reason: "YouTube category is not Education and channel is not on the verified educator list.",
-    };
-  }
-
-  if (score < 60 && !trusted) {
-    return {
-      allowed: false,
-      score,
-      trusted,
-      reason: "Insufficient educational signal in title and description.",
-    };
-  }
-
+  const score = Math.min(99, 45 + (trusted ? 30 : 0) + (category === "27" ? 15 : 0) + Math.min(15, hits * 5));
   return {
     allowed: true,
     score,
     trusted,
-    reason: trusted
-      ? `Verified educational channel (${channelTitle}) — passed safety & anti-distraction filters.`
-      : "Passed YouTube Education category (27) and LearnTube safety filters.",
+    reason: trusted ? `Known education channel (${channelTitle}); passed the keyword and length checks.` : "Passed the category, keyword and length checks.",
   };
 }
 
 export function isQueryBlocked(query: string): { blocked: boolean; reason?: string } {
-  const m = query.match(BLOCKED_TERMS_RE);
-  if (!m) return { blocked: false };
-  return {
-    blocked: true,
-    reason: `LearnTube blocked "${m[0]}" because it is for focused study, not entertainment, pranks, memes, or NSFW content.`,
-  };
+  const m = query.match(UNSAFE_RE) ?? query.match(ENTERTAINMENT_RE);
+  return m ? { blocked: true, reason: `"${m[0]}" is not a study topic.` } : { blocked: false };
 }
 
 function makeVideo(

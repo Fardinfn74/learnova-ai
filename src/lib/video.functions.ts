@@ -8,7 +8,7 @@ import { assertSafe, enforce } from "@/lib/guard.server";
 import { GRADES, LANGS, REPORT_REASONS, SUBJECTS } from "@/lib/video-labels";
 import { checkVideoEducationalGuardrail, type GuardrailResult } from "./video-guardrail";
 import { CURATED_YOUTUBE_VIDEOS, evaluateEducationalContent } from "./youtube-curated";
-import { isYouTubeApiConfigured, searchEducationalYouTubeVideos } from "./youtube.server";
+import { fetchVerifiedVideo, isYouTubeApiConfigured, searchEducationalYouTubeVideos } from "./youtube.server";
 
 const SIGN_SECONDS = 2 * 60 * 60;
 
@@ -44,8 +44,10 @@ const VerifyVideoInputSchema = z.object({
 });
 
 export const verifyEducationalVideo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => VerifyVideoInputSchema.parse(d))
-  .handler(async ({ data }): Promise<GuardrailResult> => {
+  .handler(async ({ data, context }): Promise<GuardrailResult> => {
+    await enforce(context.userId, context.isAnonymous, "video_report");
     const fastCheck = evaluateEducationalContent({
       title: data.title,
       description: `${data.description} ${data.sampleTranscriptOrOutline ?? ""}`,
@@ -69,6 +71,7 @@ export const verifyEducationalVideo = createServerFn({ method: "POST" })
 
 // ---------- student-first LearnTube YouTube hub (works in auth & demo mode) ----------
 export const searchLearnTube = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
     z
       .object({
@@ -80,7 +83,8 @@ export const searchLearnTube = createServerFn({ method: "GET" })
       })
       .parse(d ?? {}),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await enforce(context.userId, context.isAnonymous, "video_search");
     const res = await searchEducationalYouTubeVideos({
       q: data.q,
       subject: data.subject,
@@ -114,6 +118,7 @@ export const searchLearnTube = createServerFn({ method: "GET" })
   });
 
 export const getLearnTubeVideo = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>
     z
       .object({
@@ -125,7 +130,8 @@ export const getLearnTubeVideo = createServerFn({ method: "GET" })
       })
       .parse(d),
   )
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    await enforce(context.userId, context.isAnonymous, "video_search");
     const curated = CURATED_YOUTUBE_VIDEOS.find((v) => v.id === data.id || `yt-${v.youtubeId}` === data.id);
     if (curated) {
       return {
@@ -157,39 +163,21 @@ export const getLearnTubeVideo = createServerFn({ method: "GET" })
       };
     }
 
-    // Dynamic YouTube API video ID (yt-XXXXXXXXXXX) passed via search metadata
-    if (data.id.startsWith("yt-")) {
-      const ytId = data.id.slice(3).replace(/[^A-Za-z0-9_-]/g, "");
-      if (ytId.length >= 6) {
-        const title = data.title || "Educational YouTube Lesson";
-        const creatorName = data.channel || "Verified Educator";
-        const subject = data.subject || "science";
-        return {
-          video: {
-            id: `yt-${ytId}`,
-            youtubeId: ytId,
-            title,
-            description: data.description || "Fetched via YouTube Data API v3 Education category (27) with strict safeSearch and LearnTube educational filters.",
-            subject,
-            grade_band: "secondary",
-            language: "english",
-            status: "published",
-            duration_seconds: 0,
-            view_count: 0,
-            creator_id: creatorName,
-            published_at: "",
-            rejection_reason: null,
-            concepts: [],
-            education_score: 88,
-            trusted_channel: true,
-            source: "youtube_api",
-          },
-          url: `https://www.youtube-nocookie.com/embed/${ytId}?rel=0&modestbranding=1&iv_load_policy=3`,
-          poster: `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`,
-          creator: { display_name: creatorName, bio: "Live result passed YouTube Education (27) & LearnTube safety filters." },
-          related: CURATED_YOUTUBE_VIDEOS.filter((v) => v.subject === subject).slice(0, 4),
-        };
-      }
+    // Live results: re-check the id on the server. Titles or channel names sent by the browser are ignored.
+    const live = data.id.startsWith("yt-") ? await fetchVerifiedVideo(data.id.slice(3)) : null;
+    if (live) {
+      return {
+        video: {
+          id: live.id, youtubeId: live.youtubeId, title: live.title, description: live.description, subject: live.subject,
+          grade_band: live.grade_band, language: live.language, status: "published", duration_seconds: live.duration_seconds,
+          view_count: live.view_count, creator_id: live.creator.display_name, published_at: "", rejection_reason: null,
+          concepts: live.concepts, education_score: live.education_score, trusted_channel: live.trusted_channel, source: live.source,
+        },
+        url: live.video_url,
+        poster: live.thumbnail_url,
+        creator: live.creator,
+        related: CURATED_YOUTUBE_VIDEOS.filter((v) => v.subject === live.subject).slice(0, 4),
+      };
     }
 
     throw new Error("Video not found");

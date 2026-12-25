@@ -1,3 +1,5 @@
+import { supabase } from "@/integrations/supabase/client";
+
 const DEMO_KEY = "learnova_judge_demo_expiry";
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 
@@ -14,10 +16,20 @@ export function isDemoActive(): boolean {
   return true;
 }
 
-export function startDemoTrial(): number {
+/** Real anonymous session, so chat, quizzes and LearnTube work for judges. Needs "Allow anonymous sign-ins" in Supabase. */
+export async function startDemoTrial(): Promise<number> {
   if (typeof window === "undefined") return Date.now() + THREE_DAYS_MS;
   const expiryTime = Date.now() + THREE_DAYS_MS;
   localStorage.setItem(DEMO_KEY, expiryTime.toString());
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) {
+      const { error } = await supabase.auth.signInAnonymously();
+      if (error) console.warn("[demo] anonymous sign-in unavailable:", error.message);
+    }
+  } catch (e) {
+    console.warn("[demo] sign-in skipped:", e);
+  }
   return expiryTime;
 }
 

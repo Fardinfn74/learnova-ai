@@ -6,7 +6,7 @@ import { moderate, SAFETY_REPLIES, detectBangla } from "@/lib/moderation-rules";
 export type PolicyName =
   | "chat" | "voice" | "quiz" | "summarize" | "podcast" | "draw" | "battle"
   | "nova_room" | "room_join" | "game_help" | "code_help" | "code_run" | "room_message"
-  | "video_progress" | "video_upload" | "video_report";
+  | "video_progress" | "video_upload" | "video_report" | "video_search";
 
 type Policy = { perMin: number; daily: number };
 export const POLICIES: Record<PolicyName, Policy> = {
@@ -26,6 +26,7 @@ export const POLICIES: Record<PolicyName, Policy> = {
   video_progress: { perMin: 40, daily: 5000 },
   video_upload: { perMin: 5, daily: 20 },
   video_report: { perMin: 5, daily: 30 },
+  video_search: { perMin: 30, daily: 400 },
 };
 
 /** Guest (anonymous / judge-demo) accounts get a smaller share of every limit. */
