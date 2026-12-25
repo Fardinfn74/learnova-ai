@@ -9,7 +9,7 @@ export const Route = createFileRoute("/app/pricing")({
 });
 
 export function PricingPage() {
-  const [currency, setCurrency] = useState<"BDT" | "USD">("BDT");
+  const [currency, setCurrency] = useState<"BDT" | "USD">("USD");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
 
@@ -33,11 +33,11 @@ export function PricingPage() {
     },
     {
       id: "bd_kids",
-      name: "Kids & BD Learner",
+      name: "Plus learner",
       badge: "Best for Kids (Ages 3–15)",
       description: "Complete learning suite tailored for Bangladeshi students & kids.",
       priceBDT: { monthly: 499, annual: 4500 },
-      priceUSD: { monthly: 4.99, annual: 45 },
+      priceUSD: { monthly: 12, annual: 108 },
       popular: true,
       features: [
         "Unlimited AI Chat with Nova (Bangla, Banglish, English)",
@@ -52,14 +52,14 @@ export function PricingPage() {
     },
     {
       id: "global_pro",
-      name: "Global Pro Learner",
+      name: "Pro learner",
       badge: "For Power Learners & High-School",
       description: "Advanced STEM, Code Lab, Brain Battles, and PDF Summarizer.",
       priceBDT: { monthly: 999, annual: 9500 },
-      priceUSD: { monthly: 9.99, annual: 89 },
+      priceUSD: { monthly: 20, annual: 180 },
       popular: false,
       features: [
-        "Everything in Kids & BD Learner Plan",
+        "Everything in Plus learner Plan",
         "Unlimited Code Lab execution (C, Python, JS, C++)",
         "PDF Summarizer & Instant Flashcard Generator",
         "Audio Podcast Generator (Turn notes to podcasts)",
@@ -242,65 +242,6 @@ export function PricingPage() {
             </div>
           );
         })}
-      </div>
-
-      {/* Feature Breakdown Table */}
-      <div className="glass rounded-3xl p-6 md:p-10 space-y-6 border border-border/50">
-        <div className="text-center max-w-xl mx-auto space-y-2">
-          <h2 className="text-2xl font-bold">Detailed Plan Matrix</h2>
-          <p className="text-xs text-muted-foreground">Compare features across all category tiers.</p>
-        </div>
-
-        <div className="overflow-x-auto no-scrollbar">
-          <table className="w-full text-xs text-left border-collapse">
-            <thead>
-              <tr className="border-b border-border/60">
-                <th className="p-3 font-bold text-foreground">Feature</th>
-                <th className="p-3 font-bold text-muted-foreground">Free</th>
-                <th className="p-3 font-bold text-primary">Kids BD</th>
-                <th className="p-3 font-bold text-purple-500">Global Pro</th>
-                <th className="p-3 font-bold text-amber-500">School</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border/40 text-muted-foreground">
-              <tr>
-                <td className="p-3 font-semibold text-foreground">Bangla, Banglish & English AI Chat</td>
-                <td className="p-3">15 msgs/day</td>
-                <td className="p-3 font-bold text-primary">Unlimited</td>
-                <td className="p-3 font-bold text-primary">Unlimited</td>
-                <td className="p-3 font-bold text-primary">Unlimited</td>
-              </tr>
-              <tr>
-                <td className="p-3 font-semibold text-foreground">Abacus & Phonics Kids Courses</td>
-                <td className="p-3">Sample</td>
-                <td className="p-3 font-bold text-primary">Full Access</td>
-                <td className="p-3 font-bold text-primary">Full Access</td>
-                <td className="p-3 font-bold text-primary">Full Access</td>
-              </tr>
-              <tr>
-                <td className="p-3 font-semibold text-foreground">Educational Games & Math Sprint</td>
-                <td className="p-3">Basic</td>
-                <td className="p-3 font-bold text-primary">Full Access</td>
-                <td className="p-3 font-bold text-primary">Full Access</td>
-                <td className="p-3 font-bold text-primary">Full Access</td>
-              </tr>
-              <tr>
-                <td className="p-3 font-semibold text-foreground">C/Python/JS Code Lab Sandbox</td>
-                <td className="p-3">—</td>
-                <td className="p-3">—</td>
-                <td className="p-3 font-bold text-primary">Unlimited</td>
-                <td className="p-3 font-bold text-primary">Unlimited</td>
-              </tr>
-              <tr>
-                <td className="p-3 font-semibold text-foreground">Audio Podcast & Summarizer</td>
-                <td className="p-3">—</td>
-                <td className="p-3">Basic</td>
-                <td className="p-3 font-bold text-primary">Unlimited</td>
-                <td className="p-3 font-bold text-primary">Unlimited</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </div>
     </div>
   );
