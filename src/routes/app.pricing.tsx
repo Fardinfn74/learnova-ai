@@ -36,7 +36,7 @@ export function PricingPage() {
       name: "Plus learner",
       badge: "Best for Kids (Ages 3–15)",
       description: "Complete learning suite tailored for Bangladeshi students & kids.",
-      priceBDT: { monthly: 499, annual: 4500 },
+      priceBDT: { monthly: 1200, annual: 10800 },
       priceUSD: { monthly: 12, annual: 108 },
       popular: true,
       features: [
@@ -55,7 +55,7 @@ export function PricingPage() {
       name: "Pro learner",
       badge: "For Power Learners & High-School",
       description: "Advanced STEM, Code Lab, Brain Battles, and PDF Summarizer.",
-      priceBDT: { monthly: 999, annual: 9500 },
+      priceBDT: { monthly: 2000, annual: 18000 },
       priceUSD: { monthly: 20, annual: 180 },
       popular: false,
       features: [
