@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,11 +9,17 @@ const hasFfmpeg = (() => { try { execFileSync("ffmpeg", ["-version"], { stdio: "
 const d = hasFfmpeg ? describe : describe.skip;
 
 d("worker/media (real ffmpeg on a synthetic 25s clip)", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "lt-media-"));
-  const file = path.join(dir, "clip.mp4");
-  const silent = path.join(dir, "silent.mp4");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=25:size=640x360:rate=10", "-f", "lavfi", "-i", "sine=frequency=440:duration=25", "-shortest", "-pix_fmt", "yuv420p", file]);
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=6:size=320x240:rate=10", "-pix_fmt", "yuv420p", silent]);
+  let dir = "";
+  let file = "";
+  let silent = "";
+
+  beforeAll(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "lt-media-"));
+    file = path.join(dir, "clip.mp4");
+    silent = path.join(dir, "silent.mp4");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=25:size=640x360:rate=10", "-f", "lavfi", "-i", "sine=frequency=440:duration=25", "-shortest", "-pix_fmt", "yuv420p", file]);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=duration=6:size=320x240:rate=10", "-pix_fmt", "yuv420p", silent]);
+  });
 
   it("probes duration, streams and size", async () => {
     const p = await probe(file);
