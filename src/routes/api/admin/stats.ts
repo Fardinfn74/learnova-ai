@@ -31,6 +31,7 @@ export const Route = createFileRoute("/api/admin/stats")({
           }
         }
 
+        // Public aggregate metrics only (no raw prompt traces, user IDs, or recent event logs).
         return Response.json(
           {
             dbConnected,
@@ -38,7 +39,7 @@ export const Route = createFileRoute("/api/admin/stats")({
             quizzes,
             notes,
             curatedLessons: CURATED_YOUTUBE_VIDEOS.length,
-            telemetry: getAiTelemetrySnapshot(),
+            telemetry: getAiTelemetrySnapshot({ includeRecent: false }),
             checkedAt: new Date().toISOString(),
           },
           { headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } },

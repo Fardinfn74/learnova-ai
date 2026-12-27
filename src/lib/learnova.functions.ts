@@ -132,6 +132,25 @@ export const xpHistory = createServerFn({ method: "GET" })
     return data ?? [];
   });
 
+export const listQuizAttempts = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabase, userId } = context;
+    const { data } = await supabase
+      .from("quiz_attempts")
+      .select("id, score, total, created_at, quizzes(topic)")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: true })
+      .limit(100);
+    return (data ?? []).map((row: any) => ({
+      id: String(row.id),
+      topic: typeof row.quizzes?.topic === "string" ? row.quizzes.topic : "General Quiz",
+      score: Number(row.score ?? 0),
+      total: Number(row.total ?? 0),
+      created_at: row.created_at ? String(row.created_at) : null,
+    }));
+  });
+
 export const awardXp = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) =>

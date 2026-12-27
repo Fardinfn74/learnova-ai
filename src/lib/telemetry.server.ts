@@ -1,7 +1,8 @@
 /**
  * Lightweight in-process AI observability & telemetry ring buffer.
  * Records only PII-free metadata (model, provider, task, latency, char counts,
- * failover flag, PII redaction count). Never logs raw prompts or responses.
+ * failover flag, PII redaction count, and estimated token/cost figures).
+ * Never logs raw prompts, responses, or learner identifiers.
  */
 
 export type AiTelemetryEvent = {
@@ -17,52 +18,108 @@ export type AiTelemetryEvent = {
   outputChars: number;
 };
 
+/** Approximate USD per 1M tokens (blended order-of-magnitude MODEL_ESTIMATE, not billed invoices). */
+const ESTIMATED_USD_PER_1M_TOKENS: Record<string, { input: number; output: number }> = {
+  groq: { input: 0.25, output: 0.45 },
+  gemini: { input: 0.15, output: 0.6 },
+  local: { input: 0, output: 0 },
+  none: { input: 0, output: 0 },
+};
+
+const CHARS_PER_TOKEN_EST = 4;
 const MAX_EVENTS = 250;
 const ring: AiTelemetryEvent[] = [];
+
+export function estimateTokens(chars: number): number {
+  return Math.max(0, Math.ceil(Math.max(0, chars) / CHARS_PER_TOKEN_EST));
+}
+
+export function estimateEventCostUsd(provider: string, inputChars: number, outputChars: number): number {
+  const rate = ESTIMATED_USD_PER_1M_TOKENS[provider] ?? { input: 0.3, output: 0.6 };
+  const inTok = estimateTokens(inputChars);
+  const outTok = estimateTokens(outputChars);
+  return (inTok * rate.input + outTok * rate.output) / 1_000_000;
+}
+
+export function percentile(values: number[], p: number): number {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return Math.round(sorted[idx]);
+}
 
 export function recordAiTelemetry(event: Omit<AiTelemetryEvent, "ts">): void {
   ring.push({ ...event, ts: new Date().toISOString() });
   if (ring.length > MAX_EVENTS) ring.splice(0, ring.length - MAX_EVENTS);
 }
 
-export function getAiTelemetrySnapshot() {
+/** Test-only helper to isolate ring-buffer assertions. */
+export function resetAiTelemetryForTests(): void {
+  ring.length = 0;
+}
+
+export function getAiTelemetrySnapshot(options?: { includeRecent?: boolean }) {
+  const includeRecent = options?.includeRecent ?? true;
   const total = ring.length;
   if (total === 0) {
     return {
       totalRequests: 0,
+      errorCount: 0,
       successRate: 100,
       avgLatencyMs: 0,
+      p95LatencyMs: 0,
       failoverCount: 0,
       piiRedactionsTotal: 0,
+      estimatedInputTokens: 0,
+      estimatedOutputTokens: 0,
+      estimatedCostUsd: 0,
+      costBasis: "MODEL_ESTIMATE" as const,
       byProvider: {} as Record<string, number>,
       byTask: {} as Record<string, number>,
-      recent: [] as AiTelemetryEvent[],
+      ...(includeRecent ? { recent: [] as AiTelemetryEvent[] } : {}),
     };
   }
+
   let okCount = 0;
+  let errorCount = 0;
   let latencySum = 0;
   let failoverCount = 0;
   let piiRedactionsTotal = 0;
+  let estimatedInputTokens = 0;
+  let estimatedOutputTokens = 0;
+  let estimatedCostUsd = 0;
+  const latencies: number[] = [];
   const byProvider: Record<string, number> = {};
   const byTask: Record<string, number> = {};
 
   for (const ev of ring) {
     if (ev.ok) okCount += 1;
+    else errorCount += 1;
     latencySum += ev.latencyMs;
+    latencies.push(ev.latencyMs);
     if (ev.failoverUsed) failoverCount += 1;
     piiRedactionsTotal += ev.piiRedactedCount;
+    estimatedInputTokens += estimateTokens(ev.inputChars);
+    estimatedOutputTokens += estimateTokens(ev.outputChars);
+    estimatedCostUsd += estimateEventCostUsd(ev.provider, ev.inputChars, ev.outputChars);
     byProvider[ev.provider] = (byProvider[ev.provider] ?? 0) + 1;
     byTask[ev.task] = (byTask[ev.task] ?? 0) + 1;
   }
 
   return {
     totalRequests: total,
+    errorCount,
     successRate: Math.round((okCount / total) * 1000) / 10,
     avgLatencyMs: Math.round(latencySum / total),
+    p95LatencyMs: percentile(latencies, 95),
     failoverCount,
     piiRedactionsTotal,
+    estimatedInputTokens,
+    estimatedOutputTokens,
+    estimatedCostUsd: Math.round(estimatedCostUsd * 1_000_000) / 1_000_000,
+    costBasis: "MODEL_ESTIMATE" as const,
     byProvider,
     byTask,
-    recent: ring.slice(-20).reverse(),
+    ...(includeRecent ? { recent: ring.slice(-20).reverse() } : {}),
   };
 }

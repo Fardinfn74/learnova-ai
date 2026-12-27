@@ -1,80 +1,42 @@
-# LEARNOVA AI 🚀
+# LEARNOVA AI — Multilingual AI Teacher
 
-LEARNOVA is an adaptive, multimodal AI tutor designed to make learning personalized, accessible, and engaging. Unlike traditional search engines or generic chatbots, Nova acts as a patient tutor—breaking down complex concepts step-by-step, generating tailored quizzes, and summarizing study materials.
+**Domain 3 (LearnSphere AI) · Challenge 3.1: AI Teacher**
 
-Built natively for English, Bangla, and Banglish, LEARNOVA adapts to your proficiency level and learning style to ensure concepts truly click.
+Learnova AI is a multilingual, curriculum-grounded AI Teacher built with **React 19, TanStack Start, TypeScript, Tailwind CSS v4, Supabase PostgreSQL (RLS), Groq, and Gemini 2.5 Flash**. It guides learners through a measurable loop: **Diagnosis → Lesson → Feedback → Progress**, in **English, Bangla, and Banglish**.
 
-![Nova Mascot](src/assets/nova-mascot.png)
+## Key Features
+- **Socratic AI Tutor (`/app/chat`, `/app/voice`):** Groq-first ⇄ Gemini failover, key rotation, hybrid lexical RAG citations (`X-Learnova-Sources`), deterministic PII scrubbing before inference, and EN/BN crisis support referencing Bangladesh's `999` helpline.
+- **Diagnostic Quizzes & Mastery (`/app/quiz`, `/app/dashboard`):** Two-pass quiz verification (`src/lib/quiz-verify.ts`), server-side scoring (`submit_quiz_attempt`), and Hake's normalized learning gain (`src/lib/mastery.ts`) separating real pre/post evidence from missing or demo data.
+- **LearnTube (`/app/videos`):** Distraction-free `youtube-nocookie.com` embeds with strict educational filtering, anti-NSFW/brainrot blocking, and a live guardrail inspector.
+- **Interactive Practice:** 15 learning games, Soroban Abacus & Phonics courses, PDF Summarizer with Anki CSV export, Audio Podcast generator, Draw-to-Learn vision, Code Lab, Study Rooms, and server-scored Brain Battles.
+- **Minors' Privacy & Data Controls (`/app/privacy`):** Active safeguard disclosure, device-level guardian consent preference (server-enforced consent audit log `PLANNED`), portable JSON export, and permanent deletion via `delete_my_learning_data()`.
+- **Transparent Architecture & Economics (`/docs`):** Live capability health check, 10-point data lifecycle matrix, live PII redaction demo, and deterministic AIBC Section 14.3 unit-economics / USD 100M feasibility model (`MODEL_ESTIMATE` / `NOT_ESTABLISHED`).
 
-## ✨ Features
+## Pricing (`1 USD = 100 BDT` display rate)
+| Tier | Monthly | Annual |
+|---|---:|---:|
+| Starter Learner | `$0` (`৳0`) | `$0` (`৳0`) |
+| Plus learner | `$12/mo` (`৳1,200/mo`) | `$108/yr` (`৳10,800/yr`) |
+| Pro learner | `$20/mo` (`৳2,000/mo`) | `$180/yr` (`৳18,000/yr`) |
+| School & Partner | `Custom` | `Custom` |
 
-- **Conversational AI Tutor**: Chat with Nova to learn any topic. Nova uses Socratic questioning instead of just giving away answers.
-- **Voice Interactions**: Speak naturally to Nova in English or Bangla, and she will reply back in the same language with a clear, engaging voice.
-- **Adaptive Quizzes**: Automatically generate quizzes based on your current knowledge and skill level.
-- **Smart Summarizer**: Upload study materials and let Nova summarize them into digestible notes.
-- **Gamified Learning**: Earn XP, level up, maintain streaks, and unlock badges for your achievements.
-- **Multilingual Support**: Fully supports English, Bangla (বাংলা), and Banglish natively.
+> **Maturity disclosure:** Learnova AI is currently a **pre-revenue / pre-pilot prototype (`R1`)**. All USD 100M revenue projections are modeled estimates (`NOT_ESTABLISHED`), with zero fabricated sales, LOIs, or school contracts.
 
-## 🏗️ Technical Stack
+## Documentation
+- [AIBC 2026 Challenge 3.1 Evidence Matrix](docs/AIBC_2026_CHALLENGE_3_1_EVIDENCE.md)
+- [180-Second Demo Script](docs/DEMO_180S_SCRIPT.md)
+- [Architecture & Operations Guide](docs/ARCHITECTURE_AND_OPERATIONS.md)
 
-- **Frontend**: React 19, TanStack Start, Tailwind CSS v4, Radix UI
-- **Backend**: TanStack Start Server Functions
-- **Database**: Supabase (PostgreSQL with Row Level Security)
-- **AI Engine**: Google Gemini 2.5 Flash via AI SDK
-- **Voice**: Web Speech API (Speech Recognition + Text-to-Speech)
-- **Deployment**: Vercel ready (with Cloudflare Workers support)
+## Quick Start & Verification
+```bash
+npm install
+# Copy .env.example to .env and configure Supabase + GROQ_API_KEY / GEMINI_API_KEY
+npm run dev
+```
 
-## 🚀 Getting Started
-
-### Prerequisites
-
-- Node.js (v18+)
-- A Supabase Project
-- A Google Gemini API Key
-
-### Setup
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/yourusername/learnova-ai.git
-   cd learnova-ai
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Environment Variables:**
-   Copy the example environment file and fill in your keys:
-   ```bash
-   cp .env.example .env
-   ```
-   You will need:
-   - `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (from Supabase dashboard)
-   - `GEMINI_API_KEY` (Google AI Studio) — comma-separate multiple keys for rotation
-   - `GROQ_API_KEY` (Groq console) — optional but recommended; comma-separate multiple keys
-   - `AI_PREFER_GROQ=true` (default) routes chat/quiz/voice to Groq first, then Gemini on failure
-   - Ensure the VITE_ prefixed keys match the Supabase keys for client-side access.
-
-4. **Database Setup:**
-   Run the Supabase SQL commands provided in your Supabase SQL editor to create the `profiles`, `quizzes`, `notes`, and `badges` tables, along with RLS policies.
-
-5. **Start the development server:**
-   ```bash
-   npm run dev
-   ```
-
-6. Open your browser and navigate to `http://localhost:8080`.
-
-
-## 🏆 Hackathon Submission
-
-This project was built for the upcoming hackathon.
-
-**What's inside?**
-- A highly polished user interface with modern glassmorphism and aurora backgrounds.
-- Deep integration of Gemini 2.5 Flash with custom system prompts that enforce safety and language mirroring.
-- A gamified progression system powered by Supabase.
-
-Good luck and happy learning!
+Run checks (also executed automatically by `.github/workflows/ci.yml`):
+```bash
+npm run build
+npm test
+npm run typecheck
+```

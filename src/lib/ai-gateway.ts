@@ -295,9 +295,10 @@ export async function generateTextWithFailover(
     tier?: ModelTier;
     vision?: boolean;
     budget?: AiBudgetKey;
+    piiRedactedCount?: number;
   },
 ): Promise<Awaited<ReturnType<typeof generateText>>> {
-  const { tier = "quality", vision = false, budget, ...rest } = options;
+  const { tier = "quality", vision = false, budget, piiRedactedCount = 0, ...rest } = options;
   const chain = vision ? getVisionModelChain() : getTextModelChain(tier);
   const caps = budget ? AI_BUDGETS[budget] : undefined;
 
@@ -330,7 +331,7 @@ export async function generateTextWithFailover(
         latencyMs: Date.now() - startedAt,
         ok: true,
         failoverUsed: attempts > 1,
-        piiRedactedCount: 0,
+        piiRedactedCount,
         inputChars: typeof rest.prompt === "string" ? rest.prompt.length : 0,
         outputChars: result.text?.length ?? 0,
       });
@@ -347,7 +348,7 @@ export async function generateTextWithFailover(
           latencyMs: Date.now() - startedAt,
           ok: false,
           failoverUsed: attempts > 1,
-          piiRedactedCount: 0,
+          piiRedactedCount,
           inputChars: typeof rest.prompt === "string" ? rest.prompt.length : 0,
           outputChars: 0,
         });
@@ -363,7 +364,7 @@ export async function generateTextWithFailover(
     latencyMs: Date.now() - startedAt,
     ok: false,
     failoverUsed: attempts > 1,
-    piiRedactedCount: 0,
+    piiRedactedCount,
     inputChars: typeof rest.prompt === "string" ? rest.prompt.length : 0,
     outputChars: 0,
   });
@@ -376,6 +377,7 @@ type StreamTextParams = Parameters<typeof streamText>[0];
 
 export type StreamStart = {
   modelId: string;
+  failoverUsed: boolean;
   /** Text deltas. Throws if the provider fails AFTER the first token (cannot fail over mid-answer). */
   stream: AsyncGenerator<string, void, void>;
 };
@@ -392,7 +394,9 @@ export async function streamAcrossChain(
     throw new Error("Missing AI keys — set GROQ_API_KEY and/or GEMINI_API_KEY in .env");
   }
   let lastError: unknown;
+  let attempts = 0;
   for (const { id, model } of chain) {
+    attempts += 1;
     const result = streamText({ ...request, model, maxRetries: 0, onError: () => {} } as StreamTextParams);
     const parts = result.fullStream[Symbol.asyncIterator]();
     try {
@@ -415,7 +419,7 @@ export async function streamAcrossChain(
           if (part.type === "text-delta" && part.text) yield part.text;
         }
       }
-      return { modelId: id, stream: rest() };
+      return { modelId: id, failoverUsed: attempts > 1, stream: rest() };
     } catch (error) {
       lastError = error;
       const msg = error instanceof Error ? error.message : String(error);

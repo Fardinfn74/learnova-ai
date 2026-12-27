@@ -109,35 +109,42 @@ export const Route = createFileRoute("/api/chat")({
 
           const history = compressConversationHistory(sanitizedMessages, "chat");
           const modelMessages = await convertToModelMessages(history);
-          const { modelId, stream: deltas } = await streamTextWithFailover({
+          const { modelId, failoverUsed, stream: deltas } = await streamTextWithFailover({
             tier: "quality",
             budget: "chat",
             system: buildChatSystem(isBangla) + ragContext,
             messages: modelMessages,
           });
-          recordAiTelemetry({
-            task: "chat",
-            provider: modelId.split(":")[0] || "unknown",
-            model: modelId,
-            latencyMs: Date.now() - startedAt,
-            ok: true,
-            failoverUsed: false,
-            piiRedactedCount: totalRedacted,
-            inputChars: lastText.length,
-            outputChars: 0,
-          });
 
           const stream = createUIMessageStream({
             execute: async ({ writer }) => {
               const id = crypto.randomUUID();
+              let outputChars = 0;
+              let streamOk = true;
               writer.write({ type: "start" });
               writer.write({ type: "start-step" });
               writer.write({ type: "text-start", id });
               try {
-                for await (const delta of deltas) writer.write({ type: "text-delta", id, delta });
+                for await (const delta of deltas) {
+                  outputChars += delta.length;
+                  writer.write({ type: "text-delta", id, delta });
+                }
               } catch (e) {
+                streamOk = false;
                 console.error("[chat] stream interrupted:", modelId, e instanceof Error ? e.message : e);
                 writer.write({ type: "text-delta", id, delta: isBangla ? "\n\n…(সংযোগে সমস্যা হয়েছে, আবার চেষ্টা করো)" : "\n\n…(connection hiccup — please try again)" });
+              } finally {
+                recordAiTelemetry({
+                  task: "chat",
+                  provider: modelId.split(":")[0] || "unknown",
+                  model: modelId,
+                  latencyMs: Date.now() - startedAt,
+                  ok: streamOk,
+                  failoverUsed,
+                  piiRedactedCount: totalRedacted,
+                  inputChars: lastText.length,
+                  outputChars,
+                });
               }
               writer.write({ type: "text-end", id });
               writer.write({ type: "finish-step" });
@@ -145,8 +152,28 @@ export const Route = createFileRoute("/api/chat")({
               void grantXp(auth.userId, "chat_reply");
             },
           });
-          return createUIMessageStreamResponse({ stream });
+          const responseHeaders: Record<string, string> = {
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+          };
+          if (ragHits.length) {
+            responseHeaders["X-Learnova-Sources"] = encodeURIComponent(
+              ragHits.map((h) => h.sourceTitle).join(" | "),
+            );
+          }
+          return createUIMessageStreamResponse({ stream, headers: responseHeaders });
         } catch (e: unknown) {
+          recordAiTelemetry({
+            task: "chat",
+            provider: "none",
+            model: "all_failed",
+            latencyMs: Date.now() - startedAt,
+            ok: false,
+            failoverUsed: true,
+            piiRedactedCount: totalRedacted,
+            inputChars: lastText.length,
+            outputChars: 0,
+          });
           const msg = e instanceof Error ? e.message : String(e);
           const isQuota = /429|quota|RESOURCE_EXHAUSTED|rate.?limit|overloaded/i.test(msg);
           console.error("[chat] error:", isQuota ? "QUOTA_EXCEEDED" : msg, "ip:", clientIp(request));

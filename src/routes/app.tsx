@@ -69,12 +69,19 @@ function AppLayout() {
     { to: "/app/code-lab", icon: Code2, label: "Code Lab" },
     { to: "/app/rooms", icon: MessageSquare, label: "Study Rooms" },
     { to: "/app/badges", icon: Trophy, label: "Badges" },
+    { to: "/app/privacy", icon: ShieldCheck, label: "Privacy & Safety" },
     { to: "/app/pricing", icon: CreditCard, label: "Pricing & Plans" },
   ];
   const primaryMobileNav = nav_items.slice(0, 4);
 
   return (
     <div className="min-h-screen flex">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-xl focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:shadow-glow"
+      >
+        Skip to main content
+      </a>
       <aside className="hidden md:flex w-64 flex-col border-r border-border/40 bg-sidebar/60 backdrop-blur-xl p-4">
         <Link to="/" className="flex items-center gap-2 px-2 py-2 font-bold">
           <div className="h-9 w-9 rounded-xl gradient-hero grid place-items-center text-white shadow-glow">
@@ -100,7 +107,7 @@ function AppLayout() {
           <div className="mt-2 text-xs">🔥 {activeProfile?.current_streak ?? 0} day streak</div>
         </div>
 
-        <nav className="mt-6 space-y-1 flex-1 overflow-y-auto no-scrollbar">
+        <nav aria-label="Workspace navigation" className="mt-6 space-y-1 flex-1 overflow-y-auto no-scrollbar">
           {nav_items.map(i => {
             const active = loc.pathname.startsWith(i.to);
             return (
@@ -130,7 +137,7 @@ function AppLayout() {
         </div>
       </aside>
 
-      <main className="flex-1 min-w-0 pb-20 md:pb-0 h-full flex flex-col overflow-hidden">
+      <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-20 md:pb-0 h-full flex flex-col overflow-hidden focus:outline-none">
         {demoActive && (
           <div className="bg-gradient-to-r from-amber-500/20 via-primary/20 to-amber-500/20 border-b border-amber-500/30 px-4 py-2 text-xs md:text-sm font-medium flex items-center justify-between gap-2 text-foreground shrink-0 backdrop-blur-md">
             <div className="flex items-center gap-2 truncate">

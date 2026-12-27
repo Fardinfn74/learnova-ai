@@ -4,6 +4,7 @@ import { CheckCircle2, Clock, Database, ShieldCheck, Layers, Activity, Lock } fr
 import { Nova } from "@/components/Nova";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { redactPii } from "@/lib/pii-redact";
+import { buildLearnovaFeasibilityReport } from "@/lib/unit-economics";
 
 export const Route = createFileRoute("/docs")({
   component: DocsPage,
@@ -14,11 +15,7 @@ type HealthResponse = {
   status: string;
   capabilities: {
     supabaseConfigured: boolean;
-    serviceRoleConfigured: boolean;
     aiConfigured: boolean;
-    preferGroq: boolean;
-    groqKeyPoolSize: number;
-    geminiKeyPoolSize: number;
     youtubeApiConfigured: boolean;
     piiRedaction: boolean;
     hybridLexicalRag: boolean;
@@ -26,10 +23,13 @@ type HealthResponse = {
   };
   telemetry: {
     totalRequests: number;
+    errorCount: number;
     successRate: number;
     avgLatencyMs: number;
+    p95LatencyMs: number;
     failoverCount: number;
     piiRedactionsTotal: number;
+    estimatedCostUsd: number;
   };
 };
 
@@ -75,6 +75,7 @@ function StatusPill({ status }: { status: "Live" | "Env-Ready" | "Roadmap" }) {
 function DocsPage() {
   const [sampleText, setSampleText] = useState("Hi Nova, my email is rahim@example.com and my phone is +8801712345678. Help me solve F = ma!");
   const redacted = redactPii(sampleText);
+  const economics = buildLearnovaFeasibilityReport();
 
   return (
     <div className="min-h-screen">
@@ -159,8 +160,57 @@ function DocsPage() {
             <li>Client-supplied XP endpoints cannot mint arbitrary points; authoritative grants run inside Postgres RPCs with daily caps.</li>
             <li>Uploaded PDFs are parsed strictly inside the browser with JS evaluation disabled (`isEvalSupported: false`), 10 MB / 50-page hard caps.</li>
             <li>Every external LLM prompt passes safety moderation (with compassionate Bangla/English crisis responses) and deterministic PII scrubbing.</li>
-            <li>Students can export study notes as Markdown, flashcards as Anki CSV, and activity logs as formula-safe CSV, or delete learning data via `delete_my_learning_data()`.</li>
+            <li>Students can export study notes as Markdown, flashcards as Anki CSV, full learner records as JSON, and activity logs as formula-safe CSV, or delete learning data via <Link to="/app/privacy" className="text-primary font-semibold hover:underline">/app/privacy</Link> (`delete_my_learning_data()`).</li>
             <li>LearnTube uses `youtube-nocookie.com` embeds with `rel=0` so students stay focused without algorithmic entertainment feeds.</li>
+          </ul>
+        </section>
+
+        <section id="economics" className="glass rounded-3xl p-6 md:p-8 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-bold">Unit Economics &amp; USD 100M Feasibility (Honest Model)</h2>
+            <span className="text-[11px] font-bold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-3 py-1">
+              {economics.currentRevenueReliability} · {economics.feasibilityStatus} · MODEL_ESTIMATE
+            </span>
+          </div>
+          <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
+            Computed deterministically using the AIBC 2026 Section 14.3 formulas. Display FX: {economics.fxNote}. Verified annual revenue today: <strong>${economics.currentVerifiedAnnualRevenueUsd}</strong> (pre-revenue prototype; no fabricated LOIs or sales).
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs md:text-sm">
+              <thead>
+                <tr className="text-left text-muted-foreground border-b border-border/40">
+                  <th className="py-2 pr-3 font-semibold">Tier / Scenario</th>
+                  <th className="py-2 pr-3 font-semibold">ARPC / Revenue</th>
+                  <th className="py-2 pr-3 font-semibold">Accounts / Gross Margin</th>
+                  <th className="py-2 font-semibold">Tag</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/30">
+                {economics.tiers.map((t) => (
+                  <tr key={t.name}>
+                    <td className="py-2 pr-3 font-medium">{t.name}</td>
+                    <td className="py-2 pr-3">${t.arpcUsd.toLocaleString()}/yr</td>
+                    <td className="py-2 pr-3">{t.requiredFor100M?.toLocaleString() ?? "—"} needed for $100M</td>
+                    <td className="py-2"><span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold">{t.tag}</span></td>
+                  </tr>
+                ))}
+                {economics.scenarios.map((s) => (
+                  <tr key={s.id}>
+                    <td className="py-2 pr-3 font-medium">{s.label}</td>
+                    <td className="py-2 pr-3">${(s.annualRevenueUsd / 1_000_000).toFixed(2)}M/yr</td>
+                    <td className="py-2 pr-3">
+                      {s.totalPayingAccounts.toLocaleString()} accts · {s.grossMarginPct ?? "—"}% GM · {s.cacPaybackMonths ?? "—"} mo payback
+                    </td>
+                    <td className="py-2"><span className="rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 text-[11px] font-semibold">{s.tag}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="list-disc pl-5 space-y-1 text-xs text-muted-foreground">
+            {economics.limitations.map((lim) => (
+              <li key={lim}>{lim}</li>
+            ))}
           </ul>
         </section>
 
@@ -201,12 +251,12 @@ function LiveStats() {
         <Metric label="Verified Lessons" value={stats?.curatedLessons ?? 20} sub="LearnTube curated" />
         <Metric label="Learners" value={stats?.dbConnected ? stats.users : "—"} sub={stats?.dbConnected ? "Live DB count" : "DB not connected"} />
         <Metric label="Quizzes Created" value={stats?.dbConnected ? stats.quizzes : "—"} sub={stats?.dbConnected ? "Live DB count" : "DB not connected"} />
-        <Metric label="AI Calls (session)" value={health?.telemetry.totalRequests ?? 0} sub={health ? `${health.telemetry.avgLatencyMs}ms avg` : "Checking..."} />
+        <Metric label="AI Calls (session)" value={health?.telemetry.totalRequests ?? 0} sub={health ? `${health.telemetry.avgLatencyMs}ms avg · p95 ${health.telemetry.p95LatencyMs}ms` : "Checking..."} />
       </div>
       {health && (
         <div className="flex flex-wrap gap-2 text-[11px]">
           <Badge ok={health.capabilities.supabaseConfigured} label="Supabase" />
-          <Badge ok={health.capabilities.aiConfigured} label={`AI Pool (Groq ${health.capabilities.groqKeyPoolSize} / Gemini ${health.capabilities.geminiKeyPoolSize})`} />
+          <Badge ok={health.capabilities.aiConfigured} label="AI Gateway (Groq / Gemini)" />
           <Badge ok={health.capabilities.youtubeApiConfigured} label="YouTube API v3" />
           <Badge ok={health.capabilities.piiRedaction} label="PII Redaction" />
           <Badge ok={health.capabilities.hybridLexicalRag} label="Hybrid RAG" />

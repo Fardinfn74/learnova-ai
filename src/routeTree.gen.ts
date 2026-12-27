@@ -29,6 +29,7 @@ import { Route as AppLibraryRouteImport } from './routes/app.library'
 import { Route as AppNotesRouteImport } from './routes/app.notes'
 import { Route as AppPodcastRouteImport } from './routes/app.podcast'
 import { Route as AppPricingRouteImport } from './routes/app.pricing'
+import { Route as AppPrivacyRouteImport } from './routes/app.privacy'
 import { Route as AppQuizRouteImport } from './routes/app.quiz'
 import { Route as AppReviewRouteImport } from './routes/app.review'
 import { Route as AppRoomsRouteImport } from './routes/app.rooms'
@@ -139,6 +140,11 @@ const AppPricingRoute = AppPricingRouteImport.update({
   path: '/pricing',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPrivacyRoute = AppPrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppQuizRoute = AppQuizRouteImport.update({
   id: '/quiz',
   path: '/quiz',
@@ -206,6 +212,7 @@ export interface FileRoutesByFullPath {
   '/app/notes': typeof AppNotesRoute
   '/app/podcast': typeof AppPodcastRoute
   '/app/pricing': typeof AppPricingRoute
+  '/app/privacy': typeof AppPrivacyRoute
   '/app/quiz': typeof AppQuizRoute
   '/app/review': typeof AppReviewRoute
   '/app/rooms': typeof AppRoomsRoute
@@ -237,6 +244,7 @@ export interface FileRoutesByTo {
   '/app/notes': typeof AppNotesRoute
   '/app/podcast': typeof AppPodcastRoute
   '/app/pricing': typeof AppPricingRoute
+  '/app/privacy': typeof AppPrivacyRoute
   '/app/quiz': typeof AppQuizRoute
   '/app/review': typeof AppReviewRoute
   '/app/rooms': typeof AppRoomsRoute
@@ -269,6 +277,7 @@ export interface FileRoutesById {
   '/app/notes': typeof AppNotesRoute
   '/app/podcast': typeof AppPodcastRoute
   '/app/pricing': typeof AppPricingRoute
+  '/app/privacy': typeof AppPrivacyRoute
   '/app/quiz': typeof AppQuizRoute
   '/app/review': typeof AppReviewRoute
   '/app/rooms': typeof AppRoomsRoute
@@ -302,6 +311,7 @@ export interface FileRouteTypes {
     | '/app/notes'
     | '/app/podcast'
     | '/app/pricing'
+    | '/app/privacy'
     | '/app/quiz'
     | '/app/review'
     | '/app/rooms'
@@ -333,6 +343,7 @@ export interface FileRouteTypes {
     | '/app/notes'
     | '/app/podcast'
     | '/app/pricing'
+    | '/app/privacy'
     | '/app/quiz'
     | '/app/review'
     | '/app/rooms'
@@ -364,6 +375,7 @@ export interface FileRouteTypes {
     | '/app/notes'
     | '/app/podcast'
     | '/app/pricing'
+    | '/app/privacy'
     | '/app/quiz'
     | '/app/review'
     | '/app/rooms'
@@ -529,6 +541,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPricingRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/privacy': {
+      id: '/app/privacy'
+      path: '/privacy'
+      fullPath: '/app/privacy'
+      preLoaderRoute: typeof AppPrivacyRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/quiz': {
       id: '/app/quiz'
       path: '/quiz'
@@ -608,6 +627,7 @@ interface AppRouteChildren {
   AppNotesRoute: typeof AppNotesRoute
   AppPodcastRoute: typeof AppPodcastRoute
   AppPricingRoute: typeof AppPricingRoute
+  AppPrivacyRoute: typeof AppPrivacyRoute
   AppQuizRoute: typeof AppQuizRoute
   AppReviewRoute: typeof AppReviewRoute
   AppRoomsRoute: typeof AppRoomsRoute
@@ -631,6 +651,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppNotesRoute: AppNotesRoute,
   AppPodcastRoute: AppPodcastRoute,
   AppPricingRoute: AppPricingRoute,
+  AppPrivacyRoute: AppPrivacyRoute,
   AppQuizRoute: AppQuizRoute,
   AppReviewRoute: AppReviewRoute,
   AppRoomsRoute: AppRoomsRoute,

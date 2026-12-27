@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { getProfile, listBadges, xpHistory } from "@/lib/learnova.functions";
+import { getProfile, listBadges, listQuizAttempts, xpHistory } from "@/lib/learnova.functions";
 import { Nova } from "@/components/Nova";
 import {
   MessageSquare,
@@ -22,6 +22,7 @@ import {
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, AreaChart, Area, CartesianGrid } from "recharts";
 import { isDemoActive, DEMO_USER_PROFILE } from "@/lib/demo-mode";
 import { buildCategoryBreakdown, buildDailyActivity, recommendNextAction, type XpEventLite } from "@/lib/analytics";
+import { buildTopicMastery, summarizeLearningGains, type QuizAttemptLite } from "@/lib/mastery";
 import { triggerDownload, xpEventsToCsv } from "@/lib/data-export";
 
 export const Route = createFileRoute("/app/dashboard")({ component: Dashboard });
@@ -35,21 +36,34 @@ const DEMO_SAMPLE_EVENTS: XpEventLite[] = [
   { id: "d6", amount: 30, reason: "Code Lab C run passed", created_at: new Date().toISOString() },
 ];
 
+const DEMO_SAMPLE_ATTEMPTS: QuizAttemptLite[] = [
+  { id: "qa1", topic: "NCTB Physics: Laws of Motion", score: 2, total: 5, created_at: new Date(Date.now() - 86400000 * 6).toISOString() },
+  { id: "qa2", topic: "NCTB Physics: Laws of Motion", score: 4, total: 5, created_at: new Date(Date.now() - 86400000 * 1).toISOString() },
+  { id: "qa3", topic: "NCTB Biology: Photosynthesis", score: 3, total: 5, created_at: new Date(Date.now() - 86400000 * 4).toISOString() },
+  { id: "qa4", topic: "NCTB Biology: Photosynthesis", score: 5, total: 5, created_at: new Date().toISOString() },
+  { id: "qa5", topic: "Soroban Mental Math", score: 3, total: 5, created_at: new Date(Date.now() - 86400000 * 2).toISOString() },
+];
+
 function Dashboard() {
   const p = useServerFn(getProfile);
   const b = useServerFn(listBadges);
   const x = useServerFn(xpHistory);
+  const qa = useServerFn(listQuizAttempts);
   const isDemo = isDemoActive();
 
   const { data: profileData } = useQuery({ queryKey: ["profile"], queryFn: () => p(), enabled: !isDemo });
   const { data: badges } = useQuery({ queryKey: ["badges"], queryFn: () => b(), enabled: !isDemo });
   const { data: events } = useQuery({ queryKey: ["xp"], queryFn: () => x(), enabled: !isDemo });
+  const { data: attempts } = useQuery({ queryKey: ["quiz-attempts"], queryFn: () => qa(), enabled: !isDemo });
 
   const activeProfile = profileData || (isDemo ? DEMO_USER_PROFILE : null);
   const activeEvents: XpEventLite[] = (events && events.length > 0 ? events : isDemo ? DEMO_SAMPLE_EVENTS : []) as XpEventLite[];
+  const activeAttempts: QuizAttemptLite[] = (attempts && attempts.length > 0 ? attempts : isDemo ? DEMO_SAMPLE_ATTEMPTS : []) as QuizAttemptLite[];
   const daily = buildDailyActivity(activeEvents, 7);
   const breakdown = buildCategoryBreakdown(activeEvents);
   const nextStep = recommendNextAction(breakdown);
+  const masteryTopics = buildTopicMastery(activeAttempts);
+  const gainSummary = summarizeLearningGains(masteryTopics);
 
   const tiles = [
     { to: "/app/videos", icon: Video, title: "LearnTube", desc: "Educational YouTube, zero distractions", color: "from-red-500 to-rose-500" },
@@ -92,6 +106,34 @@ function Dashboard() {
         </button>
       </div>
 
+      {/* 3-Minute Guided Loop: Diagnosis → Lesson → Feedback → Progress */}
+      <section aria-label="Core learning loop" className="glass rounded-2xl p-4 md:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold text-sm">Core Learning Loop · 180-Second Walkthrough</h2>
+          <span className="text-[11px] text-muted-foreground">Diagnosis → Lesson → Feedback → Progress</span>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+          {[
+            { step: "1. Diagnosis", desc: "Baseline quiz checks current mastery", to: "/app/quiz" },
+            { step: "2. Lesson", desc: "Curated LearnTube + NCTB-grounded chat", to: "/app/videos" },
+            { step: "3. Feedback", desc: "Socratic hints & verified quiz answers", to: "/app/chat" },
+            { step: "4. Progress", desc: "Pre → post mastery delta & next step", to: "#learning-mastery" },
+          ].map((item) => (
+            item.to.startsWith("#") ? (
+              <a key={item.step} href={item.to} className="rounded-xl border border-border/60 bg-card/50 p-3 hover:border-primary/60 transition block">
+                <div className="font-bold text-primary">{item.step}</div>
+                <div className="text-muted-foreground mt-0.5">{item.desc}</div>
+              </a>
+            ) : (
+              <Link key={item.step} to={item.to} className="rounded-xl border border-border/60 bg-card/50 p-3 hover:border-primary/60 transition block">
+                <div className="font-bold text-primary">{item.step}</div>
+                <div className="text-muted-foreground mt-0.5">{item.desc}</div>
+              </Link>
+            )
+          ))}
+        </div>
+      </section>
+
       {/* Rule-based next step insight */}
       <Link to={nextStep.to} className="glass rounded-2xl p-4 md:p-5 flex items-center justify-between gap-4 border border-primary/25 hover:border-primary/60 transition">
         <div>
@@ -101,6 +143,81 @@ function Dashboard() {
         </div>
         <ArrowRight className="h-5 w-5 text-primary shrink-0" aria-hidden />
       </Link>
+
+      {/* Measurable Baseline → Post-Quiz Mastery Tracker */}
+      <section id="learning-mastery" className="glass rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold text-sm md:text-base">Learning Mastery & Pre/Post Gain</h2>
+            <p className="text-xs text-muted-foreground">
+              Tracks first vs latest quiz score per topic using Hake&apos;s normalized gain — no score gains are fabricated.
+            </p>
+          </div>
+          {isDemo && (!attempts || attempts.length === 0) ? (
+            <span className="text-[10px] rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2.5 py-0.5 font-semibold">
+              Synthetic demo example
+            </span>
+          ) : (
+            <span className="text-[10px] rounded-full bg-primary/10 text-primary px-2.5 py-0.5 font-semibold">
+              {gainSummary.evidenceStatus === "MEASURED_PRE_POST" ? "Measured pre/post" : gainSummary.evidenceStatus === "INSUFFICIENT_PAIRED_DATA" ? "Needs repeat quiz" : "No quiz attempts yet"}
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 text-center">
+          <div className="rounded-xl border border-border/50 bg-card/50 p-3">
+            <div className="text-xl font-bold">{gainSummary.topicsTracked}</div>
+            <div className="text-[11px] text-muted-foreground">Topics tracked</div>
+          </div>
+          <div className="rounded-xl border border-border/50 bg-card/50 p-3">
+            <div className="text-xl font-bold gradient-text">
+              {gainSummary.avgDeltaPct != null ? `${gainSummary.avgDeltaPct > 0 ? "+" : ""}${gainSummary.avgDeltaPct} pp` : "—"}
+            </div>
+            <div className="text-[11px] text-muted-foreground">Avg pre→post delta</div>
+          </div>
+          <div className="rounded-xl border border-border/50 bg-card/50 p-3">
+            <div className="text-xl font-bold">
+              {gainSummary.avgNormalizedGain != null ? gainSummary.avgNormalizedGain.toFixed(2) : "—"}
+            </div>
+            <div className="text-[11px] text-muted-foreground">Normalized gain (g)</div>
+          </div>
+        </div>
+
+        {masteryTopics.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left text-muted-foreground border-b border-border/40">
+                  <th className="py-2 pr-3 font-semibold">Topic</th>
+                  <th className="py-2 pr-3 font-semibold">Baseline</th>
+                  <th className="py-2 pr-3 font-semibold">Latest</th>
+                  <th className="py-2 pr-3 font-semibold">Delta</th>
+                  <th className="py-2 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/30">
+                {masteryTopics.map((t) => (
+                  <tr key={t.topic}>
+                    <td className="py-2 pr-3 font-medium">{t.topic}</td>
+                    <td className="py-2 pr-3">{t.baselinePct}%</td>
+                    <td className="py-2 pr-3">{t.latestPct}%</td>
+                    <td className="py-2 pr-3">
+                      {t.deltaPct != null ? `${t.deltaPct > 0 ? "+" : ""}${t.deltaPct} pp` : "1 attempt"}
+                    </td>
+                    <td className="py-2">
+                      <span className="rounded-full bg-muted px-2 py-0.5 font-semibold">{t.status}</span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Take a baseline quiz and retake the same topic after studying to see real measured learning gain.
+          </p>
+        )}
+      </section>
 
       {/* Recharts analytics row */}
       <div className="grid md:grid-cols-2 gap-4">
