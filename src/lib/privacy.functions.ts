@@ -113,3 +113,105 @@ export const deleteMyLearningData = createServerFn({ method: "POST" })
     }>(context.supabase, "delete_my_learning_data");
     return result;
   });
+
+async function sha256Hex(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function generateSixDigitOtp(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(100000 + (buf[0] % 900000));
+}
+
+export const requestGuardianOtp = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ guardianEmail: z.string().trim().email().max(254) }).parse(d))
+  .handler(async ({ context, data }): Promise<{
+    sent: boolean;
+    deliveryMode: "resend_email" | "smtp_not_configured" | "migration_pending";
+    message: string;
+  }> => {
+    const resendKey = process.env.RESEND_API_KEY;
+    const fromEmail = process.env.GUARDIAN_EMAIL_FROM;
+    // Honest disclosure: never fake email delivery or return OTP codes in API responses.
+    if (!resendKey || !fromEmail) {
+      return {
+        sent: false,
+        deliveryMode: "smtp_not_configured",
+        message: "Email OTP delivery requires RESEND_API_KEY and GUARDIAN_EMAIL_FROM env vars (currently PLANNED).",
+      };
+    }
+
+    const emailNormalized = data.guardianEmail.toLowerCase();
+    const otp = generateSixDigitOtp();
+    const emailHash = await sha256Hex(`learnova-email:${emailNormalized}`);
+    const otpHash = await sha256Hex(`learnova-otp:${context.userId}:${otp}`);
+
+    try {
+      await userRpc(context.supabase, "create_guardian_otp_challenge", {
+        p_email_hash: emailHash,
+        p_otp_hash: otpHash,
+        p_ttl_seconds: 900,
+      });
+    } catch {
+      return {
+        sent: false,
+        deliveryMode: "migration_pending",
+        message: "Apply migration 20261227000200_cohorts_and_consent_otp.sql to enable OTP challenges.",
+      };
+    }
+
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [emailNormalized],
+        subject: "LEARNOVA parent/guardian consent verification code",
+        text: `Your LEARNOVA guardian verification code is ${otp}. It expires in 15 minutes. If you did not request this, ignore this email.`,
+      }),
+    });
+    if (!res.ok) {
+      throw new Error("Could not dispatch verification email. Check mail provider configuration.");
+    }
+    return {
+      sent: true,
+      deliveryMode: "resend_email",
+      message: "Verification code sent to the guardian email address (expires in 15 minutes).",
+    };
+  });
+
+export const verifyGuardianOtp = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }).parse(d))
+  .handler(async ({ context, data }): Promise<{ verified: boolean; verificationMethod: string }> => {
+    const otpHash = await sha256Hex(`learnova-otp:${context.userId}:${data.code}`);
+    const row = await userRpc<{ verified?: boolean; verification_method?: string }>(
+      context.supabase,
+      "verify_guardian_otp_challenge",
+      { p_otp_hash: otpHash },
+    );
+    return {
+      verified: Boolean(row?.verified),
+      verificationMethod: row?.verification_method ?? "self_attested",
+    };
+  });
+
+export const revokeGuardianConsent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ revoked: boolean; verificationMethod: string }> => {
+    const row = await userRpc<{ revoked?: boolean; verification_method?: string }>(
+      context.supabase,
+      "revoke_guardian_consent",
+    );
+    return {
+      revoked: Boolean(row?.revoked),
+      verificationMethod: row?.verification_method ?? "self_attested",
+    };
+  });

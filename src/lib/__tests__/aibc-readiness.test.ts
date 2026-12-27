@@ -24,10 +24,13 @@ import { validateMessages } from "../api-guards.server";
 import { PRIVACY_POLICY_VERSION, PROMPT_VERSION, RAG_CORPUS_VERSION } from "../nova-prompts";
 import { redactPii } from "../pii-redact";
 import {
+  evaluateSloStatus,
   getAiTelemetrySnapshot,
   recordAiTelemetry,
   resetAiTelemetryForTests,
 } from "../telemetry.server";
+import { cohortProgressToCsv } from "../data-export";
+import { filterByAgreement, stripKeys } from "../quiz-verify";
 
 describe("unit-economics (AIBC 2026 Section 14.3 formulas)", () => {
   it("matches the PDF reference example ($100M / $20,000 = 5,000 customers)", () => {
@@ -219,7 +222,15 @@ describe("SYNTHETIC AI eval benchmark (safety, multilingual fairness, RAG, PII)"
       ["C programming while loop do-while O(n)", "nctb-ict-c-loops"],
       ["phonics CVC blending phoneme cat sun", "learnova-phonics-cvc"],
       ["Soroban abacus heaven earth beads Anzan", "learnova-soroban"],
+      ["uniform acceleration velocity displacement u + at", "nctb-physics-kinematics"],
+      ["mitochondria DNA cell wall ATP", "nctb-biology-cell"],
+      ["periodic table atomic number valence Group 17", "nctb-chemistry-periodic"],
+      ["fractions common denominator percentage ratio GCD", "nctb-math-fractions"],
+      ["সন্ধি স্বরসন্ধি ব্যঞ্জনসন্ধি বিদ্যালয়", "nctb-bangla-sandhi"],
+      ["vognangsho satkora onupat jog", "nctb-banglish-fractions"],
+      ["binary decimal logic gates AND OR NOT", "nctb-ict-binary"],
     ];
+    expect(CORE_CURRICULUM_CHUNKS.length).toBeGreaterThanOrEqual(18);
     for (const [q, expectedId] of queries) {
       const hits = retrieveRelevantChunks(q, CORE_CURRICULUM_CHUNKS, 2);
       expect(hits.length).toBeGreaterThan(0);
@@ -330,5 +341,68 @@ describe("telemetry ring buffer observability", () => {
 
     const publicSnap = getAiTelemetrySnapshot({ includeRecent: false });
     expect("recent" in publicSnap).toBe(false);
+    expect(publicSnap.slo.status).toBe("INSUFFICIENT_SAMPLES");
+  });
+
+  it("evaluates SLO targets accurately across NO_DATA, MEETING, and AT_RISK states", () => {
+    expect(
+      evaluateSloStatus({ totalRequests: 0, errorCount: 0, successRate: 100, p95LatencyMs: 0 }).status,
+    ).toBe("NO_DATA");
+    expect(
+      evaluateSloStatus({ totalRequests: 25, errorCount: 0, successRate: 100, p95LatencyMs: 850 }).status,
+    ).toBe("MEETING");
+    const risk = evaluateSloStatus({ totalRequests: 50, errorCount: 3, successRate: 94, p95LatencyMs: 3200 });
+    expect(risk.status).toBe("AT_RISK");
+    expect(risk.breaches.length).toBe(3);
+  });
+});
+
+describe("quiz verifier & cohort CSV safety", () => {
+  it("drops disagreeing questions, falls back safely below minKeep, and strips keys", () => {
+    const mk = (i: number) => ({
+      question: `Q${i}`,
+      options: ["A", "B", "C", "D"],
+      correct_index: 0,
+      explanation: `Exp ${i}`,
+    });
+    const qs = [mk(0), mk(1), mk(2), mk(3)];
+
+    const oneDisagree = filterByAgreement(
+      qs,
+      [{ index: 0, choice: 0 }, { index: 1, choice: 2 }, { index: 2, choice: 0 }, { index: 3, choice: 0 }],
+      3,
+    );
+    expect(oneDisagree.verified).toBe(true);
+    expect(oneDisagree.dropped).toBe(1);
+    expect(oneDisagree.kept.map((q) => q.question)).toEqual(["Q0", "Q2", "Q3"]);
+
+    const tooManyDisagree = filterByAgreement(
+      qs,
+      [{ index: 0, choice: 1 }, { index: 1, choice: 2 }, { index: 2, choice: 0 }, { index: 3, choice: 0 }],
+      3,
+    );
+    expect(tooManyDisagree.verified).toBe(false);
+    expect(tooManyDisagree.kept).toHaveLength(4);
+
+    const noVerifier = filterByAgreement(qs, [], 3);
+    expect(noVerifier.verified).toBe(false);
+
+    const stripped = stripKeys(qs);
+    expect("correct_index" in stripped[0]).toBe(false);
+    expect("explanation" in stripped[0]).toBe(false);
+  });
+
+  it("escapes CSV formula injection in pseudonymized cohort exports", () => {
+    const csv = cohortProgressToCsv(
+      [
+        { learnerLabel: "=CMD|' /C calc'!A0", attempts: 2, baselinePct: 40, latestPct: 80, deltaPct: 40, streak: 5 },
+        { learnerLabel: "+Learner 2", attempts: 0, baselinePct: null, latestPct: null, deltaPct: null, streak: 0 },
+      ],
+      "@Physics9A",
+    );
+    expect(csv).toContain("\"'@Physics9A\"");
+    expect(csv).toContain("\"'=CMD|' /C calc'!A0\"");
+    expect(csv).toContain("\"'+Learner 2\"");
+    expect(csv).toContain("\"\",\"\",\"\"");
   });
 });

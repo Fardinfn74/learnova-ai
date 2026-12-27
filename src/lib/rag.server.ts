@@ -11,6 +11,9 @@ export type KnowledgeChunk = {
   text: string;
   subject?: string;
   gradeBand?: string;
+  language?: "en" | "bn" | "mixed";
+  version?: string;
+  attribution?: string;
 };
 
 export type RankedChunk = KnowledgeChunk & {
@@ -198,6 +201,79 @@ export const CORE_CURRICULUM_CHUNKS: KnowledgeChunk[] = [
     sourceTitle: "LEARNOVA Abacus — Soroban Fundamentals",
     subject: "mathematics",
     gradeBand: "1-8",
+    language: "en",
+    version: "v1.2",
+    attribution: "Original LEARNOVA pedagogical summary",
     text: "On a Japanese Soroban abacus each rod has 1 upper heaven bead worth 5 and 4 lower earth beads worth 1 each. Beads count only when pushed toward the central beam. Complements of 5 and 10 unlock fast mental calculation (Anzan).",
+  },
+  {
+    id: "nctb-physics-kinematics",
+    sourceTitle: "NCTB Physics — Uniform Acceleration Kinematics",
+    subject: "physics",
+    gradeBand: "9-10",
+    language: "en",
+    version: "v1.2",
+    attribution: "Original summary aligned to NCTB SSC Physics syllabus topics",
+    text: "For constant acceleration a, initial velocity u, final velocity v, displacement s, and time t: v = u + at, s = ut + 0.5at^2, and v^2 = u^2 + 2as. Always match SI units (meters, seconds, m/s^2) before substituting.",
+  },
+  {
+    id: "nctb-biology-cell",
+    sourceTitle: "NCTB Biology — Cell Structure & Organelles",
+    subject: "biology",
+    gradeBand: "9-10",
+    language: "en",
+    version: "v1.2",
+    attribution: "Original summary aligned to NCTB SSC Biology syllabus topics",
+    text: "The nucleus stores genetic instructions (DNA), mitochondria release cellular energy (ATP) via respiration, and ribosomes assemble proteins. Plant cells add a rigid cellulose cell wall and chloroplasts outside the plasma membrane.",
+  },
+  {
+    id: "nctb-chemistry-periodic",
+    sourceTitle: "NCTB Chemistry — Periodic Table & Valence",
+    subject: "chemistry",
+    gradeBand: "9-10",
+    language: "en",
+    version: "v1.2",
+    attribution: "Original summary aligned to NCTB SSC Chemistry syllabus topics",
+    text: "Elements are arranged by increasing atomic number (protons). Horizontal periods indicate electron shells; vertical groups share outer-shell valence electrons and similar reactivity, such as Group 1 alkali metals and Group 17 halogens.",
+  },
+  {
+    id: "nctb-math-fractions",
+    sourceTitle: "NCTB Math — Fractions, Ratios & Percentages",
+    subject: "mathematics",
+    gradeBand: "5-8",
+    language: "en",
+    version: "v1.2",
+    attribution: "Original summary aligned to NCTB primary/junior math topics",
+    text: "To add fractions convert to a common denominator first. A percentage means parts per 100 (e.g. 25% = 25/100 = 1/4 = 0.25). Ratios compare quantities with the same unit and simplify by dividing both sides by their GCD.",
+  },
+  {
+    id: "nctb-bangla-sandhi",
+    sourceTitle: "NCTB Bangla Grammar — সন্ধি (Sandhi)",
+    subject: "bangla",
+    gradeBand: "6-10",
+    language: "bn",
+    version: "v1.2",
+    attribution: "Original summary aligned to NCTB Bangla grammar syllabus topics",
+    text: "পাশাপাশি অবস্থিত দুটি ধ্বনির মিলনকে সন্ধি বলে। বাংলা সন্ধি মূলত স্বরসন্ধি ও ব্যঞ্জনসন্ধি—যেমন বিদ্যা + আলয় = বিদ্যালয় এবং সম + বাদ = সংবাদ।",
+  },
+  {
+    id: "nctb-banglish-fractions",
+    sourceTitle: "LEARNOVA Banglish Bridge — Vognangsho & Satkora",
+    subject: "mathematics",
+    gradeBand: "5-8",
+    language: "mixed",
+    version: "v1.2",
+    attribution: "Original bilingual LEARNOVA bridge note for Banglish queries",
+    text: "Vognangsho (ভগ্নাংশ/fractions) jog korte hole prothom-e loth/hor soman korte hoy (common denominator). Satkora (শতকরা/percentage) mane proti 100-te koto — jemon 50% = 1/2. Onupat (অনুপাত/ratio) duto eki unit er tulona.",
+  },
+  {
+    id: "nctb-ict-binary",
+    sourceTitle: "NCTB ICT — Number Systems & Logic Gates",
+    subject: "computer_science",
+    gradeBand: "9-12",
+    language: "en",
+    version: "v1.2",
+    attribution: "Original summary aligned to NCTB HSC ICT syllabus topics",
+    text: "Binary uses base 2 (digits 0 and 1). Convert decimal to binary by repeated division by 2 and reading remainders bottom-to-top. Basic logic gates are AND (output 1 only if all inputs 1), OR (1 if any input 1), and NOT (inverts input).",
   },
 ];

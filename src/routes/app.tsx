@@ -6,7 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getProfile } from "@/lib/learnova.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { Nova } from "@/components/Nova";
-import { MessageSquare, Target, FileText, Trophy, LogOut, Sparkles, Home, Mic, Code2, GraduationCap, BookOpen, Gamepad2, CreditCard, ShieldCheck, Video, Menu, X } from "lucide-react";
+import { MessageSquare, Target, FileText, Trophy, LogOut, Sparkles, Home, Mic, Code2, GraduationCap, BookOpen, Gamepad2, CreditCard, ShieldCheck, Video, Menu, X, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { isDemoActive, clearDemoTrial, getDemoDaysRemaining, DEMO_USER_PROFILE } from "@/lib/demo-mode";
@@ -31,6 +31,15 @@ function AppLayout() {
       nav({ to: "/auth" });
     }
   }, [user, loading, nav]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMoreOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [moreOpen]);
 
   const { data: profile } = useQuery({
     queryKey: ["profile"],
@@ -69,6 +78,7 @@ function AppLayout() {
     { to: "/app/code-lab", icon: Code2, label: "Code Lab" },
     { to: "/app/rooms", icon: MessageSquare, label: "Study Rooms" },
     { to: "/app/badges", icon: Trophy, label: "Badges" },
+    { to: "/app/cohorts", icon: Users, label: "Class Cohorts" },
     { to: "/app/privacy", icon: ShieldCheck, label: "Privacy & Safety" },
     { to: "/app/pricing", icon: CreditCard, label: "Pricing & Plans" },
   ];
@@ -111,7 +121,7 @@ function AppLayout() {
           {nav_items.map(i => {
             const active = loc.pathname.startsWith(i.to);
             return (
-              <Link key={i.to} to={i.to} className={cn(
+              <Link key={i.to} to={i.to} aria-current={active ? "page" : undefined} className={cn(
                 "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition",
                 active ? "gradient-hero text-primary-foreground shadow-glow" : "hover:bg-sidebar-accent text-sidebar-foreground"
               )}>
@@ -190,7 +200,13 @@ function AppLayout() {
       </nav>
 
       {moreOpen && (
-        <div className="md:hidden fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm flex items-end" onClick={() => setMoreOpen(false)}>
+        <div
+          className="md:hidden fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm flex items-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="All learning tools"
+          onClick={() => setMoreOpen(false)}
+        >
           <div className="w-full max-h-[75vh] overflow-y-auto rounded-t-3xl bg-background border-t border-border p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h2 className="font-bold text-base">All tools</h2>

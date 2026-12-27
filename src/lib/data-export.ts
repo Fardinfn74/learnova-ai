@@ -41,6 +41,36 @@ export function xpEventsToCsv(
   return [header, ...rows].join("\r\n");
 }
 
+export type CohortProgressRow = {
+  learnerLabel: string;
+  attempts: number;
+  baselinePct: number | null;
+  latestPct: number | null;
+  deltaPct: number | null;
+  streak: number;
+};
+
+/** Formula-injection-safe export of pseudonymized classroom cohort progress (no chat text or PII). */
+export function cohortProgressToCsv(rows: CohortProgressRow[], cohortName = "Cohort"): string {
+  const header = ["Cohort", "Learner", "Quiz Attempts", "Baseline %", "Latest %", "Delta (pp)", "Streak (days)"]
+    .map(escapeCsvCell)
+    .join(",");
+  const body = rows.map((r) =>
+    [
+      cohortName,
+      r.learnerLabel,
+      String(r.attempts),
+      r.baselinePct == null ? "" : String(r.baselinePct),
+      r.latestPct == null ? "" : String(r.latestPct),
+      r.deltaPct == null ? "" : String(r.deltaPct),
+      String(r.streak),
+    ]
+      .map((v) => escapeCsvCell(String(v ?? "")))
+      .join(","),
+  );
+  return [header, ...body].join("\r\n");
+}
+
 export function triggerDownload(filename: string, content: string, mimeType: string): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const blob = new Blob([content], { type: mimeType });

@@ -8,7 +8,10 @@ import {
   deleteMyLearningData,
   exportMyLearningData,
   getGuardianConsent,
+  requestGuardianOtp,
+  revokeGuardianConsent,
   saveGuardianConsent,
+  verifyGuardianOtp,
 } from "@/lib/privacy.functions";
 import { triggerDownload } from "@/lib/data-export";
 import { isDemoActive } from "@/lib/demo-mode";
@@ -33,6 +36,9 @@ function PrivacyPage() {
   const deleteFn = useServerFn(deleteMyLearningData);
   const getConsentFn = useServerFn(getGuardianConsent);
   const saveConsentFn = useServerFn(saveGuardianConsent);
+  const requestOtpFn = useServerFn(requestGuardianOtp);
+  const verifyOtpFn = useServerFn(verifyGuardianOtp);
+  const revokeConsentFn = useServerFn(revokeGuardianConsent);
   const demoActive = isDemoActive();
 
   const [pref, setPref] = useState<GuardianPref>({
@@ -41,6 +47,11 @@ function PrivacyPage() {
     updatedAt: "",
   });
   const [consentSource, setConsentSource] = useState<"db" | "local">("local");
+  const [verificationMethod, setVerificationMethod] = useState<string>("self_attested");
+  const [guardianEmail, setGuardianEmail] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [otpStatus, setOtpStatus] = useState<string | null>(null);
+  const [busyOtp, setBusyOtp] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [busyExport, setBusyExport] = useState(false);
   const [busyDelete, setBusyDelete] = useState(false);
@@ -71,6 +82,7 @@ function PrivacyPage() {
             updatedAt: row.updatedAt ?? "",
           });
           setConsentSource("db");
+          setVerificationMethod(row.verificationMethod);
         })
         .catch(() => {
           /* migration not yet applied; keep local fallback */
@@ -246,8 +258,106 @@ function PrivacyPage() {
             </span>
           </label>
           {pref.updatedAt && (
-            <div className="text-[11px] text-muted-foreground">
-              Last updated ({consentSource === "db" ? "account DB" : "local device"}): {new Date(pref.updatedAt).toLocaleString()}
+            <div className="text-[11px] text-muted-foreground" role="status" aria-live="polite">
+              Last updated ({consentSource === "db" ? `account DB · ${verificationMethod}` : "local device"}): {new Date(pref.updatedAt).toLocaleString()}
+            </div>
+          )}
+        </div>
+
+        <div className="pt-4 border-t border-border/50 space-y-3">
+          <div className="text-xs font-semibold">Adult Email/OTP Verification (Hashed Challenge Flow)</div>
+          <p className="text-[11px] text-muted-foreground leading-relaxed">
+            Stores only SHA-256 hashes of the guardian email and 6-digit code in <code>guardian_consent_requests</code> (15-min expiry, max 5 attempts). Live email delivery requires <code>RESEND_API_KEY</code> and <code>GUARDIAN_EMAIL_FROM</code>; until configured, verification remains <code>PLANNED</code>.
+          </p>
+          <div className="grid sm:grid-cols-[1fr_auto] gap-2">
+            <input
+              type="email"
+              value={guardianEmail}
+              onChange={(e) => setGuardianEmail(e.target.value)}
+              placeholder="parent@example.com"
+              aria-label="Guardian email address"
+              disabled={!user || busyOtp}
+              className="rounded-xl border border-border bg-card px-3 py-2 text-sm disabled:opacity-50"
+            />
+            <button
+              type="button"
+              disabled={!user || busyOtp || !guardianEmail.includes("@")}
+              onClick={async () => {
+                setBusyOtp(true);
+                try {
+                  const res = await requestOtpFn({ data: { guardianEmail: guardianEmail.trim() } });
+                  setOtpStatus(res.message);
+                  if (res.sent) toast.success("Verification code emailed to guardian.");
+                  else toast.info(res.message);
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : "Could not send code.");
+                } finally {
+                  setBusyOtp(false);
+                }
+              }}
+              className="rounded-xl border border-primary/40 bg-primary/10 px-4 py-2 text-xs font-semibold text-primary disabled:opacity-50"
+            >
+              Send Code
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              value={otpCode}
+              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="6-digit OTP"
+              aria-label="6-digit guardian verification code"
+              disabled={!user || busyOtp}
+              className="w-36 rounded-xl border border-border bg-card px-3 py-2 text-sm font-mono tracking-widest disabled:opacity-50"
+            />
+            <button
+              type="button"
+              disabled={!user || busyOtp || otpCode.length !== 6}
+              onClick={async () => {
+                setBusyOtp(true);
+                try {
+                  const res = await verifyOtpFn({ data: { code: otpCode } });
+                  setVerificationMethod(res.verificationMethod);
+                  setOtpStatus(res.verified ? "Verified via guardian email OTP." : "Code did not match.");
+                  if (res.verified) {
+                    setOtpCode("");
+                    toast.success("Guardian consent verified.");
+                  } else {
+                    toast.error("Incorrect code.");
+                  }
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : "Verification failed.");
+                } finally {
+                  setBusyOtp(false);
+                }
+              }}
+              className="rounded-xl gradient-hero px-4 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+            >
+              Verify Code
+            </button>
+            <button
+              type="button"
+              disabled={!user || busyOtp || verificationMethod === "self_attested"}
+              onClick={async () => {
+                setBusyOtp(true);
+                try {
+                  const res = await revokeConsentFn();
+                  setVerificationMethod(res.verificationMethod);
+                  setOtpStatus("Verified consent revoked back to self-attested.");
+                  toast.success("Guardian verification revoked.");
+                } catch (e) {
+                  toast.error(e instanceof Error ? e.message : "Revocation failed.");
+                } finally {
+                  setBusyOtp(false);
+                }
+              }}
+              className="rounded-xl border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-muted disabled:opacity-50"
+            >
+              Revoke Verification
+            </button>
+          </div>
+          {otpStatus && (
+            <div role="status" aria-live="polite" className="text-[11px] font-medium text-foreground">
+              {otpStatus}
             </div>
           )}
         </div>
@@ -304,7 +414,7 @@ function PrivacyPage() {
             {busyDelete ? "Deleting..." : "Permanently Delete Learning Data"}
           </button>
           {deletedSummary && (
-            <div className="text-xs font-medium text-emerald-700 dark:text-emerald-300">{deletedSummary}</div>
+            <div role="status" aria-live="polite" className="text-xs font-medium text-emerald-700 dark:text-emerald-300">{deletedSummary}</div>
           )}
           {!user && demoActive && (
             <p className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1">

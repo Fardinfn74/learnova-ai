@@ -21,6 +21,7 @@ import { Route as AppBadgesRouteImport } from './routes/app.badges'
 import { Route as AppBattleRouteImport } from './routes/app.battle'
 import { Route as AppChatRouteImport } from './routes/app.chat'
 import { Route as AppCodeLabRouteImport } from './routes/app.code-lab'
+import { Route as AppCohortsRouteImport } from './routes/app.cohorts'
 import { Route as AppCoursesRouteImport } from './routes/app.courses'
 import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
 import { Route as AppDrawRouteImport } from './routes/app.draw'
@@ -98,6 +99,11 @@ const AppChatRoute = AppChatRouteImport.update({
 const AppCodeLabRoute = AppCodeLabRouteImport.update({
   id: '/code-lab',
   path: '/code-lab',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCohortsRoute = AppCohortsRouteImport.update({
+  id: '/cohorts',
+  path: '/cohorts',
   getParentRoute: () => AppRoute,
 } as any)
 const AppCoursesRoute = AppCoursesRouteImport.update({
@@ -204,6 +210,7 @@ export interface FileRoutesByFullPath {
   '/app/battle': typeof AppBattleRoute
   '/app/chat': typeof AppChatRoute
   '/app/code-lab': typeof AppCodeLabRoute
+  '/app/cohorts': typeof AppCohortsRoute
   '/app/courses': typeof AppCoursesRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/draw': typeof AppDrawRoute
@@ -236,6 +243,7 @@ export interface FileRoutesByTo {
   '/app/battle': typeof AppBattleRoute
   '/app/chat': typeof AppChatRoute
   '/app/code-lab': typeof AppCodeLabRoute
+  '/app/cohorts': typeof AppCohortsRoute
   '/app/courses': typeof AppCoursesRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/draw': typeof AppDrawRoute
@@ -269,6 +277,7 @@ export interface FileRoutesById {
   '/app/battle': typeof AppBattleRoute
   '/app/chat': typeof AppChatRoute
   '/app/code-lab': typeof AppCodeLabRoute
+  '/app/cohorts': typeof AppCohortsRoute
   '/app/courses': typeof AppCoursesRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/draw': typeof AppDrawRoute
@@ -303,6 +312,7 @@ export interface FileRouteTypes {
     | '/app/battle'
     | '/app/chat'
     | '/app/code-lab'
+    | '/app/cohorts'
     | '/app/courses'
     | '/app/dashboard'
     | '/app/draw'
@@ -335,6 +345,7 @@ export interface FileRouteTypes {
     | '/app/battle'
     | '/app/chat'
     | '/app/code-lab'
+    | '/app/cohorts'
     | '/app/courses'
     | '/app/dashboard'
     | '/app/draw'
@@ -367,6 +378,7 @@ export interface FileRouteTypes {
     | '/app/battle'
     | '/app/chat'
     | '/app/code-lab'
+    | '/app/cohorts'
     | '/app/courses'
     | '/app/dashboard'
     | '/app/draw'
@@ -483,6 +495,13 @@ declare module '@tanstack/react-router' {
       path: '/code-lab'
       fullPath: '/app/code-lab'
       preLoaderRoute: typeof AppCodeLabRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/cohorts': {
+      id: '/app/cohorts'
+      path: '/cohorts'
+      fullPath: '/app/cohorts'
+      preLoaderRoute: typeof AppCohortsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/courses': {
@@ -619,6 +638,7 @@ interface AppRouteChildren {
   AppBattleRoute: typeof AppBattleRoute
   AppChatRoute: typeof AppChatRoute
   AppCodeLabRoute: typeof AppCodeLabRoute
+  AppCohortsRoute: typeof AppCohortsRoute
   AppCoursesRoute: typeof AppCoursesRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppDrawRoute: typeof AppDrawRoute
@@ -643,6 +663,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppBattleRoute: AppBattleRoute,
   AppChatRoute: AppChatRoute,
   AppCodeLabRoute: AppCodeLabRoute,
+  AppCohortsRoute: AppCohortsRoute,
   AppCoursesRoute: AppCoursesRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppDrawRoute: AppDrawRoute,

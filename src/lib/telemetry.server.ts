@@ -82,11 +82,59 @@ export function resetAiTelemetryForTests(): void {
   ring.length = 0;
 }
 
+export type SloTargets = {
+  availabilityTargetPct: number;
+  p95LatencyTargetMs: number;
+  errorRateTargetPct: number;
+  minSamplesForEvaluation: number;
+};
+
+export const DEFAULT_SLO_TARGETS: SloTargets = {
+  availabilityTargetPct: 99.5,
+  p95LatencyTargetMs: 2500,
+  errorRateTargetPct: 2.0,
+  minSamplesForEvaluation: 20,
+};
+
+export type SloEvaluation = {
+  status: "NO_DATA" | "INSUFFICIENT_SAMPLES" | "MEETING" | "AT_RISK";
+  targets: SloTargets;
+  breaches: string[];
+};
+
+export function evaluateSloStatus(
+  snapshot: { totalRequests: number; errorCount: number; successRate: number; p95LatencyMs: number },
+  targets: SloTargets = DEFAULT_SLO_TARGETS,
+): SloEvaluation {
+  if (snapshot.totalRequests === 0) {
+    return { status: "NO_DATA", targets, breaches: [] };
+  }
+  if (snapshot.totalRequests < targets.minSamplesForEvaluation) {
+    return { status: "INSUFFICIENT_SAMPLES", targets, breaches: [] };
+  }
+  const breaches: string[] = [];
+  const errorRatePct = Math.round((snapshot.errorCount / snapshot.totalRequests) * 1000) / 10;
+  if (snapshot.successRate < targets.availabilityTargetPct) {
+    breaches.push(`availability ${snapshot.successRate}% < ${targets.availabilityTargetPct}%`);
+  }
+  if (snapshot.p95LatencyMs > targets.p95LatencyTargetMs) {
+    breaches.push(`p95_latency ${snapshot.p95LatencyMs}ms > ${targets.p95LatencyTargetMs}ms`);
+  }
+  if (errorRatePct > targets.errorRateTargetPct) {
+    breaches.push(`error_rate ${errorRatePct}% > ${targets.errorRateTargetPct}%`);
+  }
+  return {
+    status: breaches.length > 0 ? "AT_RISK" : "MEETING",
+    targets,
+    breaches,
+  };
+}
+
 export function getAiTelemetrySnapshot(options?: { includeRecent?: boolean }) {
   const includeRecent = options?.includeRecent ?? true;
   const total = ring.length;
   if (total === 0) {
-    return {
+    const base = {
       totalRequests: 0,
       errorCount: 0,
       successRate: 100,
@@ -100,6 +148,10 @@ export function getAiTelemetrySnapshot(options?: { includeRecent?: boolean }) {
       costBasis: "MODEL_ESTIMATE" as const,
       byProvider: {} as Record<string, number>,
       byTask: {} as Record<string, number>,
+    };
+    return {
+      ...base,
+      slo: evaluateSloStatus(base),
       ...(includeRecent ? { recent: [] as AiTelemetryEvent[] } : {}),
     };
   }
@@ -130,7 +182,7 @@ export function getAiTelemetrySnapshot(options?: { includeRecent?: boolean }) {
     byTask[ev.task] = (byTask[ev.task] ?? 0) + 1;
   }
 
-  return {
+  const metrics = {
     totalRequests: total,
     errorCount,
     successRate: Math.round((okCount / total) * 1000) / 10,
@@ -144,6 +196,11 @@ export function getAiTelemetrySnapshot(options?: { includeRecent?: boolean }) {
     costBasis: "MODEL_ESTIMATE" as const,
     byProvider,
     byTask,
+  };
+
+  return {
+    ...metrics,
+    slo: evaluateSloStatus(metrics),
     ...(includeRecent ? { recent: ring.slice(-20).reverse() } : {}),
   };
 }

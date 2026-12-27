@@ -51,6 +51,15 @@ function ChatPage() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
+
   return (
     <div className="h-[calc(100vh-4rem)] md:h-full flex relative">
       {/* Sidebar - hidden on mobile, unless explicitly opened if we added that, but currently it's hidden lg:flex */}
@@ -65,8 +74,8 @@ function ChatPage() {
               <button onClick={() => setActiveId(t.id)} className="flex-1 text-left px-3 py-2 text-sm truncate">
                 {t.title}
               </button>
-              <button onClick={() => removeThread(t.id)} className="opacity-0 group-hover:opacity-100 p-1.5 text-muted-foreground hover:text-destructive">
-                <Trash2 className="h-3.5 w-3.5"/>
+              <button onClick={() => removeThread(t.id)} aria-label={`Delete chat ${t.title}`} className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1.5 text-muted-foreground hover:text-destructive">
+                <Trash2 className="h-3.5 w-3.5" aria-hidden />
               </button>
             </div>
           ))}
@@ -76,11 +85,17 @@ function ChatPage() {
 
       {/* Mobile Drawer Overlay */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-background/80 backdrop-blur-sm" onClick={() => setMobileMenuOpen(false)}>
+        <div
+          className="lg:hidden fixed inset-0 z-50 bg-background/80 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="My chats"
+          onClick={() => setMobileMenuOpen(false)}
+        >
           <div className="w-72 h-full bg-sidebar/95 p-4 shadow-xl border-r border-border/40 animate-in slide-in-from-left duration-200" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-bold">My Chats</h3>
-              <button onClick={() => setMobileMenuOpen(false)} className="p-1 hover:bg-muted rounded-md"><Plus className="h-5 w-5 rotate-45"/></button>
+              <button type="button" aria-label="Close chat list" onClick={() => setMobileMenuOpen(false)} className="p-1 hover:bg-muted rounded-md"><Plus className="h-5 w-5 rotate-45"/></button>
             </div>
             <button onClick={() => { newChat(); setMobileMenuOpen(false); }} className="w-full flex items-center justify-center gap-2 rounded-xl gradient-hero py-2.5 text-sm font-semibold text-primary-foreground shadow-glow mb-4">
               <Plus className="h-4 w-4"/> New chat
@@ -117,8 +132,8 @@ function EmptyState({ onNew, onOpenMenu }: { onNew: () => void; onOpenMenu: () =
   return (
     <div className="h-full flex flex-col">
       <div className="lg:hidden border-b border-border/40 px-4 py-3 flex items-center gap-3 backdrop-blur-xl bg-background/60">
-        <button onClick={onOpenMenu} className="p-2 hover:bg-muted rounded-lg">
-          <Plus className="h-5 w-5"/>
+        <button type="button" aria-label="Open chat list" onClick={onOpenMenu} className="p-2 hover:bg-muted rounded-lg">
+          <Plus className="h-5 w-5" aria-hidden />
         </button>
         <div className="font-semibold">Nova Chat</div>
       </div>
@@ -230,8 +245,8 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
     <div className="h-full flex flex-col">
       <div className="border-b border-border/40 px-4 md:px-6 py-3 flex items-center justify-between backdrop-blur-xl bg-background/60">
         <div className="flex items-center gap-3">
-          <button onClick={onOpenMenu} className="lg:hidden p-2 hover:bg-muted rounded-lg -ml-2">
-            <Plus className="h-5 w-5"/>
+          <button type="button" aria-label="Open chat list" onClick={onOpenMenu} className="lg:hidden p-2 hover:bg-muted rounded-lg -ml-2">
+            <Plus className="h-5 w-5" aria-hidden />
           </button>
           <Nova size={40} float={false} glow={false} />
           <div>
@@ -246,7 +261,7 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
         </button>
       </div>
 
-      <div className="flex-1 overflow-auto px-4 md:px-8 py-6">
+      <div className="flex-1 overflow-auto px-4 md:px-8 py-6" role="log" aria-live="polite" aria-label="Conversation with Nova">
         <div className="max-w-3xl mx-auto space-y-6">
           {messages.length === 0 && (
             <div className="text-center text-muted-foreground py-12">
@@ -299,7 +314,7 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
             );
           })}
           {isBusy && (
-            <div className="flex gap-3 items-center">
+            <div className="flex gap-3 items-center" role="status" aria-live="polite">
               <Nova size={36} float={false}/>
               <span className="shimmer-text text-sm font-medium">Nova is thinking...</span>
             </div>
@@ -316,12 +331,13 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
             placeholder="Ask Nova anything... (English, Bangla, Banglish)"
+            aria-label="Ask Nova a question"
             rows={1}
             className="flex-1 resize-none bg-transparent px-3 py-2 outline-none text-sm max-h-32"
           />
-          <button onClick={send} disabled={!input.trim() || isBusy}
+          <button type="button" aria-label="Send message" onClick={send} disabled={!input.trim() || isBusy}
             className="h-10 w-10 rounded-xl gradient-hero grid place-items-center text-primary-foreground shadow-glow disabled:opacity-50">
-            {isBusy ? <Loader2 className="h-4 w-4 animate-spin"/> : <Send className="h-4 w-4"/>}
+            {isBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
           </button>
         </div>
       </div>

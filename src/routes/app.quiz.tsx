@@ -106,15 +106,18 @@ function QuizPage() {
             </div>
           )}
           <input value={topic} onChange={e=>setTopic(e.target.value)} placeholder="e.g. Newton's laws of motion"
+            aria-label="Quiz topic"
             className="w-full rounded-xl border border-border bg-card px-4 py-3"/>
           <div className="grid grid-cols-2 gap-3">
             <select value={difficulty} onChange={e=>setDifficulty(e.target.value as "easy"|"medium"|"hard")}
+              aria-label="Quiz difficulty"
               className="rounded-xl border border-border bg-card px-4 py-3">
               <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
             </select>
             <select value={language} onChange={e=>setLanguage(e.target.value as "english"|"bangla"|"banglish")}
+              aria-label="Quiz language"
               className="rounded-xl border border-border bg-card px-4 py-3">
-              <option value="english">English</option><option value="bangla">বাংলা</option><option value="banglish">Banglish</option>
+              <option value="english">English</option><option value="bangla" lang="bn">বাংলা</option><option value="banglish">Banglish</option>
             </select>
           </div>
           <button onClick={start} disabled={busy || !topic.trim()}
@@ -133,12 +136,12 @@ function QuizPage() {
             </div>
             {quiz.verification && (
               quiz.verification.verified ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                   <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
                   2nd-pass verified{quiz.verification.dropped > 0 ? ` · ${quiz.verification.dropped} dropped` : ""}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
                   Unverified fallback
                 </span>
@@ -177,7 +180,7 @@ function QuizPage() {
               {busy ? "Checking..." : "Submit quiz"}
             </button>
           ) : (
-            <div className="glass rounded-3xl p-8 text-center shadow-glow space-y-4">
+            <div role="status" aria-live="polite" className="glass rounded-3xl p-8 text-center shadow-glow space-y-4">
               <Nova size={120}/>
               <h2 className="text-3xl font-bold mt-3">Score: <span className="gradient-text">{result.score}/{result.total}</span></h2>
               <p className="text-muted-foreground">{result.awarded > 0 ? `+${result.awarded} XP earned 🎉` : "Quiz completed!"}</p>
