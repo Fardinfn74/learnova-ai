@@ -42,7 +42,7 @@ jobs:
         run: npm run build
 
   db-security:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -60,8 +60,8 @@ jobs:
         run: |
           set -o pipefail
           sudo bash supabase/tests/security_tests.sh | tee /tmp/sec.log
-          grep -q "0 failed" /tmp/sec.log
+          grep -qE ", 0 failed$" /tmp/sec.log
           sudo bash supabase/tests/video_tests.sh | tee /tmp/vid.log
-          grep -q "0 failed" /tmp/vid.log
+          grep -qE ", 0 failed$" /tmp/vid.log
           sudo bash supabase/tests/cohorts_consent_tests.sh | tee /tmp/coh.log
-          grep -q "0 failed" /tmp/coh.log
+          grep -qE ", 0 failed$" /tmp/coh.log
