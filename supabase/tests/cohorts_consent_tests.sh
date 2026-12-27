@@ -21,7 +21,7 @@ $1
 SQL
 }
 expect_denied() {
-  if echo "$2" | grep -qiE "permission denied|violates row-level|not found|not authenticated|invalid"; then
+  if echo "$2" | grep -qiE "permission denied|violates row-level|not found|not authenticated|invalid|staff only"; then
     echo "PASS  $1  (blocked)"; pass=$((pass+1))
   else
     echo "FAIL  $1  -> $2"; fail=$((fail+1))
