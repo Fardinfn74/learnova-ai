@@ -13,7 +13,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "eval:rag": "tsx scripts/eval-rag-safety.ts",
-    "test:db": "bash supabase/tests/reset.sh && bash supabase/tests/security_tests.sh && bash supabase/tests/video_tests.sh",
+    "seed:curriculum": "tsx scripts/seed-curriculum.ts",
+    "test:db": "bash supabase/tests/reset.sh && bash supabase/tests/security_tests.sh && bash supabase/tests/video_tests.sh && bash supabase/tests/cohorts_consent_tests.sh",
     "typecheck": "tsc --noEmit",
     "worker:moderate": "tsx worker/moderate-videos.ts"
   },

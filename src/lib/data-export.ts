@@ -2,6 +2,7 @@
  * Client- & server-safe export utilities for study notes, Anki-compatible
  * flashcard CSVs, and portable learner JSON exports (GDPR data portability).
  */
+import { computeNormalizedGain } from "./mastery";
 
 function escapeCsvCell(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value; // prevent CSV formula injection
@@ -52,22 +53,27 @@ export type CohortProgressRow = {
 
 /** Formula-injection-safe export of pseudonymized classroom cohort progress (no chat text or PII). */
 export function cohortProgressToCsv(rows: CohortProgressRow[], cohortName = "Cohort"): string {
-  const header = ["Cohort", "Learner", "Quiz Attempts", "Baseline %", "Latest %", "Delta (pp)", "Streak (days)"]
+  const header = ["Cohort", "Learner", "Quiz Attempts", "Baseline %", "Latest %", "Delta (pp)", "Hake g", "Streak (days)"]
     .map(escapeCsvCell)
     .join(",");
-  const body = rows.map((r) =>
-    [
+  const body = rows.map((r) => {
+    const hakeG =
+      r.attempts >= 2 && r.baselinePct != null && r.latestPct != null
+        ? computeNormalizedGain(r.baselinePct, r.latestPct)
+        : null;
+    return [
       cohortName,
       r.learnerLabel,
       String(r.attempts),
       r.baselinePct == null ? "" : String(r.baselinePct),
       r.latestPct == null ? "" : String(r.latestPct),
       r.deltaPct == null ? "" : String(r.deltaPct),
+      hakeG == null ? "" : String(hakeG),
       String(r.streak),
     ]
       .map((v) => escapeCsvCell(String(v ?? "")))
-      .join(","),
-  );
+      .join(",");
+  });
   return [header, ...body].join("\r\n");
 }
 

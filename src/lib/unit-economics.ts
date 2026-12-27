@@ -474,3 +474,63 @@ export const TAM_SAM_SOM_DISCLOSURE = {
   samNote: "Bangla/Banglish/English-speaking secondary, early-learning, and coding learners plus private/partner schools in Bangladesh and diaspora markets (requires third-party sizing).",
   somNote: "Initial target post-pilot: 10–50 partner schools and early-adopter B2C learners before regional expansion (no signed contracts yet).",
 };
+
+/* -------------------------------------------------------------------------- */
+/* Real-Invoice FinOps Reconciliation (MODEL_ESTIMATE vs ACTUAL_BILLED)       */
+/* -------------------------------------------------------------------------- */
+
+export type ActualInvoiceInput = {
+  monthLabel: string;
+  activePayingAccounts: number;
+  grossRevenueUsd: number;
+  groqBilledUsd: number;
+  geminiBilledUsd: number;
+  supabaseHostingBilledUsd: number;
+  paymentFeesBilledUsd: number;
+  supportCostBilledUsd: number;
+  modeledCostPerAccountUsd: number;
+};
+
+export function reconcileActualUnitEconomics(input: ActualInvoiceInput) {
+  const aiBilledUsd = Math.max(0, input.groqBilledUsd) + Math.max(0, input.geminiBilledUsd);
+  const totalCostUsd =
+    aiBilledUsd +
+    Math.max(0, input.supabaseHostingBilledUsd) +
+    Math.max(0, input.paymentFeesBilledUsd) +
+    Math.max(0, input.supportCostBilledUsd);
+
+  const hasActualRevenue = Number.isFinite(input.grossRevenueUsd) && input.grossRevenueUsd > 0;
+  const hasActualSpend = totalCostUsd > 0;
+  const hasAccounts = Number.isFinite(input.activePayingAccounts) && input.activePayingAccounts > 0;
+
+  if (!hasActualRevenue && !hasActualSpend) {
+    return {
+      monthLabel: input.monthLabel,
+      costBasis: "NO_ACTUAL_DATA" as const,
+      totalCostUsd: 0,
+      aiShareOfCostPct: null as number | null,
+      actualCostPerAccountUsd: null as number | null,
+      varianceVsModelUsd: null as number | null,
+      grossMarginPct: null as number | null,
+    };
+  }
+
+  const actualCostPerAccountUsd = hasAccounts
+    ? Math.round((totalCostUsd / input.activePayingAccounts) * 100) / 100
+    : null;
+  const varianceVsModelUsd =
+    actualCostPerAccountUsd != null
+      ? Math.round((actualCostPerAccountUsd - Math.max(0, input.modeledCostPerAccountUsd)) * 100) / 100
+      : null;
+  const gm = hasActualRevenue ? grossMargin(input.grossRevenueUsd, totalCostUsd) : null;
+
+  return {
+    monthLabel: input.monthLabel,
+    costBasis: "ACTUAL_BILLED" as const,
+    totalCostUsd: Math.round(totalCostUsd * 100) / 100,
+    aiShareOfCostPct: hasActualSpend ? Math.round((aiBilledUsd / totalCostUsd) * 1000) / 10 : null,
+    actualCostPerAccountUsd,
+    varianceVsModelUsd,
+    grossMarginPct: gm != null ? Math.round(gm * 1000) / 10 : null,
+  };
+}

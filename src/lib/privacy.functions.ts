@@ -16,7 +16,16 @@ export type GuardianConsentRecord = {
 export const getGuardianConsent = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }): Promise<GuardianConsentRecord | null> => {
-    const { data, error } = await (context.supabase as any)
+    const db = context.supabase as unknown as {
+      from: (table: string) => {
+        select: (cols: string) => {
+          eq: (col: string, val: string) => {
+            maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: unknown }>;
+          };
+        };
+      };
+    };
+    const { data, error } = await db
       .from("guardian_consents")
       .select("is_minor_mode,guardian_acknowledged,policy_version,verification_method,updated_at")
       .eq("user_id", context.userId)

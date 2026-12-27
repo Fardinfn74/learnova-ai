@@ -6,6 +6,7 @@ import { Users, Plus, KeyRound, Download, ShieldCheck, BarChart3, Loader2 } from
 import { toast } from "sonner";
 import { createCohort, getCohortSummary, joinCohort, listMyCohorts, type CohortProgressSummary } from "@/lib/cohorts.functions";
 import { cohortProgressToCsv, triggerDownload } from "@/lib/data-export";
+import { computeNormalizedGain } from "@/lib/mastery";
 import { useAuth } from "@/hooks/use-auth";
 import { isDemoActive } from "@/lib/demo-mode";
 
@@ -235,51 +236,92 @@ function CohortsPage() {
             )}
           </section>
 
-          {summary && (
-            <section className="glass rounded-2xl p-5 space-y-3" aria-labelledby="summary-h">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 id="summary-h" className="font-bold text-base">Pseudonymized Progress: {summary.cohortName}</h2>
-                  <p className="text-xs text-muted-foreground">{summary.subject} · Grade {summary.gradeBand} · {summary.rows.length} learners</p>
+          {summary && (() => {
+            const paired = summary.rows.filter(
+              (r) => r.attempts >= 2 && r.baselinePct != null && r.latestPct != null,
+            );
+            const avg = (nums: number[]) =>
+              nums.length ? Math.round((nums.reduce((s, n) => s + n, 0) / nums.length) * 10) / 10 : null;
+            const meanBase = avg(paired.map((r) => r.baselinePct as number));
+            const meanLatest = avg(paired.map((r) => r.latestPct as number));
+            const meanDelta = avg(paired.map((r) => (r.latestPct as number) - (r.baselinePct as number)));
+            const gains = paired
+              .map((r) => computeNormalizedGain(r.baselinePct as number, r.latestPct as number))
+              .filter((g): g is number => g != null);
+            const meanGain = gains.length
+              ? Math.round((gains.reduce((s, n) => s + n, 0) / gains.length) * 1000) / 1000
+              : null;
+
+            return (
+              <section className="glass rounded-2xl p-5 space-y-4" aria-labelledby="summary-h">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 id="summary-h" className="font-bold text-base">Pseudonymized Progress: {summary.cohortName}</h2>
+                    <p className="text-xs text-muted-foreground">
+                      {summary.subject} · Grade {summary.gradeBand} · {summary.rows.length} learners ·{" "}
+                      {paired.length > 0 ? "MEASURED_PRE_POST" : "INSUFFICIENT_PAIRED_DATA"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={exportSummaryCsv}
+                    className="inline-flex items-center gap-1.5 rounded-xl gradient-hero px-3.5 py-2 text-xs font-semibold text-primary-foreground"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden /> Export CSV
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={exportSummaryCsv}
-                  className="inline-flex items-center gap-1.5 rounded-xl gradient-hero px-3.5 py-2 text-xs font-semibold text-primary-foreground"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden /> Export CSV
-                </button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-border text-left text-muted-foreground">
-                      <th className="py-2 pr-3">Learner</th>
-                      <th className="py-2 pr-3">Attempts</th>
-                      <th className="py-2 pr-3">Baseline %</th>
-                      <th className="py-2 pr-3">Latest %</th>
-                      <th className="py-2 pr-3">Delta (pp)</th>
-                      <th className="py-2">Streak</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {summary.rows.length === 0 ? (
-                      <tr><td colSpan={6} className="py-4 text-muted-foreground">No learners enrolled yet.</td></tr>
-                    ) : summary.rows.map((r) => (
-                      <tr key={r.learnerLabel} className="border-b border-border/40">
-                        <td className="py-2 pr-3 font-medium">{r.learnerLabel}</td>
-                        <td className="py-2 pr-3">{r.attempts}</td>
-                        <td className="py-2 pr-3">{r.baselinePct ?? "—"}</td>
-                        <td className="py-2 pr-3">{r.latestPct ?? "—"}</td>
-                        <td className="py-2 pr-3">{r.deltaPct == null ? "—" : `${r.deltaPct >= 0 ? "+" : ""}${r.deltaPct}`}</td>
-                        <td className="py-2">{r.streak}d</td>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  {[
+                    ["Paired pre/post", `${paired.length}/${summary.rows.length}`],
+                    ["Mean Baseline", meanBase == null ? "—" : `${meanBase}%`],
+                    ["Mean Latest", meanLatest == null ? "—" : `${meanLatest}%`],
+                    ["Mean Hake g", meanGain == null ? "—" : `${meanGain} (${meanDelta == null ? "—" : `${meanDelta >= 0 ? "+" : ""}${meanDelta}pp`})`],
+                  ].map(([label, val]) => (
+                    <div key={label} className="rounded-xl border border-border/60 bg-card/50 p-3">
+                      <div className="text-[11px] text-muted-foreground">{label}</div>
+                      <div className="font-bold mt-0.5">{val}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-border text-left text-muted-foreground">
+                        <th className="py-2 pr-3">Learner</th>
+                        <th className="py-2 pr-3">Attempts</th>
+                        <th className="py-2 pr-3">Baseline %</th>
+                        <th className="py-2 pr-3">Latest %</th>
+                        <th className="py-2 pr-3">Delta (pp)</th>
+                        <th className="py-2 pr-3">Hake g</th>
+                        <th className="py-2">Streak</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
+                    </thead>
+                    <tbody>
+                      {summary.rows.length === 0 ? (
+                        <tr><td colSpan={7} className="py-4 text-muted-foreground">No learners enrolled yet.</td></tr>
+                      ) : summary.rows.map((r) => {
+                        const hakeG =
+                          r.attempts >= 2 && r.baselinePct != null && r.latestPct != null
+                            ? computeNormalizedGain(r.baselinePct, r.latestPct)
+                            : null;
+                        return (
+                          <tr key={r.learnerLabel} className="border-b border-border/40">
+                            <td className="py-2 pr-3 font-medium">{r.learnerLabel}</td>
+                            <td className="py-2 pr-3">{r.attempts}</td>
+                            <td className="py-2 pr-3">{r.baselinePct ?? "—"}</td>
+                            <td className="py-2 pr-3">{r.latestPct ?? "—"}</td>
+                            <td className="py-2 pr-3">{r.deltaPct == null ? "—" : `${r.deltaPct >= 0 ? "+" : ""}${r.deltaPct}`}</td>
+                            <td className="py-2 pr-3">{hakeG ?? "—"}</td>
+                            <td className="py-2">{r.streak}d</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            );
+          })()}
 
           {data.enrolled.length > 0 && (
             <section className="glass rounded-2xl p-5 space-y-2">

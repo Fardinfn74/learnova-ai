@@ -9,7 +9,9 @@
    - `supabase/migrations/20261219000100_data_lifecycle_and_rag.sql`
    - `supabase/migrations/20261227000100_guardian_consent.sql`
    - `supabase/migrations/20261227000200_cohorts_and_consent_otp.sql`
-2. Run DB security tests: `npm run test:db` (archive console output).
+   - `supabase/migrations/20261227000300_hybrid_rag_rpc.sql`
+2. Seed the 18 original syllabus chunks into Postgres (`npm run seed:curriculum -- --dry-run` first, then run with `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`).
+3. Run DB security tests: `npm run test:db` (includes `cohorts_consent_tests.sh`; archive console output).
 3. Configure production env vars for verified adult email OTP:
    - `RESEND_API_KEY`
    - `GUARDIAN_EMAIL_FROM` (verified sender domain)

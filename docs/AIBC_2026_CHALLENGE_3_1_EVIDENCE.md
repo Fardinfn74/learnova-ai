@@ -33,6 +33,7 @@ The stricter independent audit on commit `a29f255` scored:
 | **Load-Test Harness (Unexecuted)** | `scripts/loadtest-k6.js` (smoke + 50/100 VU ramp against `/api/health`, `/api/admin/stats`, `/docs`) | `READY_NOT_EXECUTED` | `G7` |
 | **Quiz Verifier & CSV Injection Tests** | Expanded `src/lib/__tests__/aibc-readiness.test.ts` (added `filterByAgreement`, `stripKeys`, `evaluateSloStatus`, `cohortProgressToCsv`, 18-chunk EN/BN/Banglish RAG) | `TESTED` (`SYNTHETIC`) | `A4`, `A5`, `G1` |
 | **External Evidence Execution Kit** | `docs/PILOT_STUDY_PROTOCOL.md` (4-week `N≥60` classroom pilot, consent form, 15–20 WTP interview guide, LOI checklist, FinOps invoice tracker, k6 & WCAG steps, 180s video checklist) | `DOCUMENTED` | Path to real `≥90%` |
+| **Pass 4: Hybrid RAG RPC + Seeder + SQL Tests + Cohort Hake KPIs + FinOps Reconciliation** | `supabase/migrations/20261227000300_hybrid_rag_rpc.sql`, `scripts/seed-curriculum.ts`, `supabase/tests/cohorts_consent_tests.sh`, cohort Hake `g` KPIs/CSV (`app.cohorts.tsx`, `data-export.ts`), Bangla/indirect injection rules (`moderation-rules.ts`), hard-noisy RAG eval subset (`scripts/eval-rag-safety.ts`), `reconcileActualUnitEconomics()` (`unit-economics.ts`), `eslint.config.js` ignore hygiene | `IMPLEMENTED` / `TESTED` (SQL test script ready for Postgres 16 CI/local) | `A3`, `A5`, `A6`, `D5`, `G1`, `G4`, `G5` |
 
 ---
 

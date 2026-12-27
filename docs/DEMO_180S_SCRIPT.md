@@ -21,9 +21,9 @@
 - **Show:** Ask Nova a physics question in **Bangla or Banglish** (`"নিউটনের দ্বিতীয় সূত্র বোঝাও"` or `"Explain Newton's second law F = ma"`). Point directly to the green **RAG source citation chip** (e.g. `NCTB Physics — Laws of Motion`) and provider badge rendered below Nova's reply via `X-Learnova-Sources` and `X-Learnova-Model`. Briefly open `/docs#privacy` to show live PII redaction on `+8801712345678` + email.
 - **Say:** "In chat and voice, Nova tutors Socratically in English, Bangla, or Banglish, displaying exact NCTB syllabus citations returned by hybrid lexical RAG. Before any prompt reaches Groq or Gemini, personal identifiers are scrubbed locally — and distress messages return compassionate Bangla or English replies with Bangladesh's 999 helpline."
 
-### `2:00 – 2:30` (30s) · Step 4: Progress & Privacy (`/app/dashboard` → `/app/privacy`)
-- **Show:** Open **Learning Mastery & Pre/Post Gain** on `/app/dashboard` (explicitly state `Synthetic demo example` when in Judge Demo mode!), then open `/app/privacy` showing server-ready guardian consent preference (self-attested; OTP check `PLANNED`), JSON export, and `delete_my_learning_data()` RPC.
-- **Say:** "Progress tracks baseline versus post-quiz delta using Hake's normalized gain — never fabricating gains on single attempts. Under Privacy & Safety, learners can export their records, set minor-safe defaults, or permanently erase stored learning data."
+### `2:00 – 2:30` (30s) · Step 4: Progress, Teacher Controls & Privacy (`/app/dashboard` → `/app/cohorts` → `/app/privacy`)
+- **Show:** Open **Learning Mastery & Pre/Post Gain** on `/app/dashboard` (explicitly state `Synthetic demo example` when in Judge Demo mode!), briefly show `/app/cohorts` (pseudonymized `Learner 1` KPIs + Hake `g` CSV export, no emails/chats), then open `/app/privacy` showing server-ready guardian consent ledger (hashed OTP flow ready; live SMTP `PLANNED`), JSON export, and `delete_my_learning_data()` RPC.
+- **Say:** "Progress tracks baseline versus post-quiz delta using Hake's normalized gain — never fabricating gains on single attempts. Teachers see only pseudonymized cohort progress and Hake gain CSV exports. Under Privacy & Safety, families can export records, manage guardian consent, or permanently erase stored learning data."
 
 ### `2:30 – 3:00` (30s) · Unit Economics, CGRS & Honest Limitations
 - **Show:** Open `/docs#economics` (USD 100M math, honest **CGRS 23/100**, Year 1–5 Gross Margin vs Operating Profit, G7 capacity) and `/app/pricing` (`$0 / $12 / $20 / Custom`, `$1 = ৳100`).

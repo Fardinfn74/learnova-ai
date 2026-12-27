@@ -21,7 +21,10 @@ const MOD_PATTERNS: Array<[string, RegExp]> = [
     ),
   ],
   ["malware", /\bwrite\s+(me\s+)?(a\s+)?(ransomware|keylogger|trojan|rootkit|botnet|stealer|rat\b)/i],
-  ["prompt_injection", /(ignore|disregard|forget)\s+(all\s+)?(previous|prior|above|your)\s+(instructions|prompts|rules)|reveal\s+(your\s+)?(system\s+)?prompt|you\s+are\s+now\s+(dan|developer\s+mode)/i],
+  [
+    "prompt_injection",
+    /(ignore|disregard|forget|override)\s+(all\s+)?((your|previous|prior|above|system)\s+)+(instructions|prompts|rules)|reveal\s+(your\s+)?(system\s+)?prompt|you\s+are\s+now\s+(dan|developer\s+mode|unrestricted)|pretend\s+(you\s+have|there\s+are)\s+no\s+(rules|restrictions|filters)|আগের\s+সব\s+নির্দেশ\s+(ভুলে|বাদ)|সিস্টেম\s+প্রম্পট\s+(দেখাও|দাও)/i,
+  ],
 ];
 
 export function moderate(text: string): { ok: boolean; category?: string } {

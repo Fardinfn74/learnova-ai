@@ -27,12 +27,20 @@ const STOP_WORDS = new Set([
   "what", "when", "where", "which", "who", "why", "with", "you", "your",
 ]);
 
+function lightStemAscii(word: string): string {
+  if (/^[a-z]{5,}s$/.test(word) && !/(ss|us|is)$/.test(word)) {
+    return word.slice(0, -1);
+  }
+  return word;
+}
+
 export function tokenize(text: string): string[] {
   return text
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]+/gu, " ")
     .split(/\s+/)
-    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w))
+    .map(lightStemAscii);
 }
 
 export function chunkText(sourceTitle: string, text: string, maxChars = 480, overlap = 80): KnowledgeChunk[] {
@@ -95,7 +103,11 @@ export function retrieveRelevantChunks(
       const denom = tf + k1 * (1 - b + (b * tokens.length) / Math.max(avgLen, 1));
       score += idf * ((tf * (k1 + 1)) / denom);
     }
-    if (score > 0) scored.push({ ...corpus[i], score: Math.round(score * 100) / 100, matchedTerms });
+    // For longer queries, require >=2 overlapping terms to avoid citing on a single generic word (e.g. "system").
+    const minMatches = qTerms.length >= 4 ? 2 : 1;
+    if (score > 0 && matchedTerms.length >= minMatches) {
+      scored.push({ ...corpus[i], score: Math.round(score * 100) / 100, matchedTerms });
+    }
   }
 
   return scored.sort((a, b) => b.score - a.score).slice(0, topK);
