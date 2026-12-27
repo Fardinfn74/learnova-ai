@@ -58,7 +58,7 @@ jobs:
 
       - name: Run SQL security & privacy regression suites
         run: |
-          set -o pipefail
+          set -euo pipefail
           sudo bash supabase/tests/security_tests.sh | tee /tmp/sec.log
           grep -qE ", 0 failed$" /tmp/sec.log
           sudo bash supabase/tests/video_tests.sh | tee /tmp/vid.log
