@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, Loader2, ShieldAlert, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { staffPreview, staffQueue, staffReviewCreator, staffReviewVideo } from "@/lib/video.functions";
+import { listAiFlags, reviewAiFlag } from "@/lib/feedback.functions";
 import { GRADE_LABEL, LANG_LABEL, REPORT_LABEL, SUBJECT_LABEL, fmtDuration } from "@/lib/video-labels";
 
 export const Route = createFileRoute("/app/review")({ component: ReviewPage });
@@ -64,8 +65,14 @@ function ReviewPage() {
   const qc = useQueryClient();
   const fetchQueue = useServerFn(staffQueue);
   const reviewCreator = useServerFn(staffReviewCreator);
+  const fetchFlags = useServerFn(listAiFlags);
+  const adjudicateFlag = useServerFn(reviewAiFlag);
   const { data, isLoading, error } = useQuery({ queryKey: ["staffQueue"], queryFn: () => fetchQueue(), retry: false, refetchInterval: 30000 });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["staffQueue"] });
+  const { data: flags = [] } = useQuery({ queryKey: ["staffAiFlags"], queryFn: () => fetchFlags(), retry: false, refetchInterval: 30000 });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ["staffQueue"] });
+    qc.invalidateQueries({ queryKey: ["staffAiFlags"] });
+  };
 
   if (isLoading) return <div className="grid place-items-center h-[50vh]"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   if (error || !data) return <div className="p-10 text-center text-muted-foreground">This page is for LEARNOVA reviewers only.</div>;
@@ -94,6 +101,24 @@ function ReviewPage() {
         {data.videos.length === 0 ? <p className="text-sm text-muted-foreground">Queue is empty. 🎉</p> : (
           <ul className="space-y-4">{data.videos.map((v) => (
             <VideoCard key={v.id} v={v} events={data.events.filter((e) => e.video_id === v.id)} reports={data.reports.filter((r) => r.video_id === v.id)} onDone={refresh} />))}</ul>)}
+      </section>
+
+      <section aria-labelledby="af"><h2 id="af" className="font-bold mb-3">Flagged AI replies ({flags.filter((f) => f.status === "open").length} open)</h2>
+        {flags.length === 0 ? <p className="text-sm text-muted-foreground">No flagged AI replies (or migration 20261227000400 pending).</p> : (
+          <ul className="space-y-3">{flags.map((f) => (
+            <li key={f.id} className="glass rounded-2xl p-4 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold uppercase text-destructive">{f.reason}</span>
+                <span className="rounded-full bg-muted px-2 py-0.5 font-mono">{f.status}</span>
+              </div>
+              <p className="text-sm text-muted-foreground whitespace-pre-wrap">{f.excerpt}</p>
+              {f.status === "open" && (
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={async () => { await adjudicateFlag({ data: { flagId: f.id, status: "reviewed", note: "Reviewed by staff" } }); toast.success("Marked reviewed"); refresh(); }} className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white">Mark Reviewed</button>
+                  <button type="button" onClick={async () => { await adjudicateFlag({ data: { flagId: f.id, status: "dismissed", note: "False alarm" } }); toast.success("Dismissed"); refresh(); }} className="rounded-xl border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">Dismiss</button>
+                </div>
+              )}
+            </li>))}</ul>)}
       </section>
     </div>
   );

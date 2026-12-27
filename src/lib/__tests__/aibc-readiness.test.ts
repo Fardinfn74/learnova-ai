@@ -32,6 +32,8 @@ import {
 } from "../telemetry.server";
 import { cohortProgressToCsv } from "../data-export";
 import { filterByAgreement, stripKeys } from "../quiz-verify";
+import { createCheckoutIntent, resolvePlanPrice, verifyWebhookSignature } from "../billing.server";
+import { createHmac } from "node:crypto";
 
 describe("unit-economics (AIBC 2026 Section 14.3 formulas)", () => {
   it("matches the PDF reference example ($100M / $20,000 = 5,000 customers)", () => {
@@ -444,5 +446,38 @@ describe("quiz verifier & cohort CSV safety", () => {
     expect(actual.actualCostPerAccountUsd).toBe(2);
     expect(actual.varianceVsModelUsd).toBe(-0.1);
     expect(actual.grossMarginPct).toBe(83.3);
+  });
+});
+
+describe("billing adapter & webhook verification (sandbox-ready, zero live charges)", () => {
+  it("resolves USD/BDT prices at 1 USD = 100 BDT and refuses checkout without merchant env vars", () => {
+    expect(resolvePlanPrice("plus", "monthly", "USD").amount).toBe(12);
+    expect(resolvePlanPrice("plus", "monthly", "BDT").amount).toBe(1200);
+    expect(resolvePlanPrice("pro", "annual", "USD").amount).toBe(180);
+    expect(resolvePlanPrice("pro", "annual", "BDT").amount).toBe(18000);
+
+    const intent = createCheckoutIntent({
+      provider: "sslcommerz",
+      tier: "plus",
+      interval: "monthly",
+      currency: "BDT",
+      userId: "u-1",
+      env: {},
+    });
+    expect(intent.ready).toBe(false);
+    expect(intent.status).toBe("NOT_CONFIGURED");
+    expect(intent.missingEnvVars).toContain("SSLCOMMERZ_STORE_ID");
+    expect(intent.checkoutUrl).toBeNull();
+  });
+
+  it("verifies HMAC-SHA256 webhook signatures in constant time and rejects tampering", () => {
+    const body = JSON.stringify({ event: "payment.succeeded", amount: 1200 });
+    const secret = "test_webhook_secret_only";
+    const sig = createHmac("sha256", secret).update(body, "utf8").digest("hex");
+    expect(verifyWebhookSignature(body, `sha256=${sig}`, secret)).toBe(true);
+    expect(verifyWebhookSignature(body, sig, secret)).toBe(true);
+    expect(verifyWebhookSignature(`${body} `, sig, secret)).toBe(false);
+    expect(verifyWebhookSignature(body, "deadbeef", secret)).toBe(false);
+    expect(verifyWebhookSignature(body, sig, "")).toBe(false);
   });
 });

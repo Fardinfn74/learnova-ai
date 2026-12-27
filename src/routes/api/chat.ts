@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import "@tanstack/react-start";
+import { createClient } from "@supabase/supabase-js";
+import { bearerToken, supabaseAnonKey, supabaseUrl } from "@/lib/auth.server";
 import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from "ai";
 import { compressConversationHistory, hasAnyAiKey, streamTextWithFailover } from "@/lib/ai-gateway";
 import { buildChatSystem, PROMPT_VERSION, RAG_CORPUS_VERSION } from "@/lib/nova-prompts";
@@ -102,7 +104,38 @@ export const Route = createFileRoute("/api/chat")({
             if (!red.redactedCount) return m;
             return { ...m, content: red.text, parts: [{ type: "text", text: red.text }] };
           });
-          const ragHits = retrieveRelevantChunks(lastText, CORE_CURRICULUM_CHUNKS, 2);
+          let ragMode: "supabase_fts" | "memory_bm25" = "memory_bm25";
+          let ragHits: Array<{ sourceTitle: string; text: string }> = [];
+          const sbUrl = supabaseUrl();
+          const sbAnon = supabaseAnonKey();
+          const rawToken = bearerToken(request);
+          if (sbUrl && sbAnon && rawToken) {
+            try {
+              const userClient = createClient(sbUrl, sbAnon, {
+                auth: { persistSession: false, autoRefreshToken: false },
+                global: { headers: { Authorization: `Bearer ${rawToken}` } },
+              });
+              const { data: dbChunks, error: ragErr } = await userClient.rpc("match_knowledge_chunks", {
+                p_query: lastText.slice(0, 400),
+                p_embedding: null,
+                p_match_count: 2,
+                p_subject: null,
+              });
+              if (!ragErr && Array.isArray(dbChunks) && dbChunks.length > 0) {
+                ragMode = "supabase_fts";
+                ragHits = dbChunks.map((row: Record<string, unknown>) => ({
+                  sourceTitle: String(row.title ?? "Curriculum"),
+                  text: String(row.content ?? ""),
+                }));
+              }
+            } catch {
+              /* fall back cleanly to in-memory BM25 corpus */
+            }
+          }
+          if (ragHits.length === 0) {
+            ragHits = retrieveRelevantChunks(lastText, CORE_CURRICULUM_CHUNKS, 2);
+            ragMode = "memory_bm25";
+          }
           const ragContext = ragHits.length
             ? `\n\nGrounded syllabus references (cite by title when relevant):\n${ragHits.map((h) => `- [${h.sourceTitle}]: ${h.text}`).join("\n")}`
             : "";
@@ -157,6 +190,7 @@ export const Route = createFileRoute("/api/chat")({
             "Referrer-Policy": "no-referrer",
             "X-Learnova-Prompt-Version": PROMPT_VERSION,
             "X-Learnova-Rag-Version": RAG_CORPUS_VERSION,
+            "X-Learnova-Rag-Mode": ragMode,
             "X-Learnova-Model": modelId,
           };
           if (ragHits.length) {

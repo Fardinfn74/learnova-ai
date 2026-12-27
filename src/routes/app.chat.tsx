@@ -7,7 +7,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listThreads, createThread, getThreadMessages, saveMessage, deleteThread } from "@/lib/learnova.functions";
 import { Nova } from "@/components/Nova";
-import { Plus, Trash2, Send, Loader2, BookOpen } from "lucide-react";
+import { Plus, Trash2, Send, Loader2, BookOpen, Flag } from "lucide-react";
+import { flagAiResponse } from "@/lib/feedback.functions";
 import { Markdown } from "@/components/Markdown";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -156,6 +157,8 @@ type GetMsgsFn = (args: { data: { threadId: string } }) => Promise<{ messages: {
 
 function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { threadId: string; getMsgs: GetMsgsFn; save: SaveFn; onNewChat: () => void; onOpenMenu: () => void }) {
   const qc = useQueryClient();
+  const flagReply = useServerFn(flagAiResponse);
+  const [flaggedIds, setFlaggedIds] = useState<Record<string, boolean>>({});
   const { data, isLoading } = useQuery({
     queryKey: ["msgs", threadId],
     queryFn: () => getMsgs({ data: { threadId } }),
@@ -289,24 +292,44 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
                         <div className="prose prose-sm dark:prose-invert max-w-none">
                           <Markdown>{text}</Markdown>
                         </div>
-                        {meta && (meta.sources.length > 0 || meta.model) && (
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            {meta.sources.map((src) => (
-                              <span
-                                key={src}
-                                className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
-                              >
-                                <BookOpen className="h-3 w-3 shrink-0" aria-hidden />
-                                {src}
-                              </span>
-                            ))}
-                            {meta.model && (
-                              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-mono text-muted-foreground">
-                                {meta.model.split(":")[0]}
-                              </span>
-                            )}
-                          </div>
-                        )}
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {meta?.sources.map((src) => (
+                            <span
+                              key={src}
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                            >
+                              <BookOpen className="h-3 w-3 shrink-0" aria-hidden />
+                              {src}
+                            </span>
+                          ))}
+                          {meta?.model && (
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-mono text-muted-foreground">
+                              {meta.model.split(":")[0]}
+                            </span>
+                          )}
+                          {text && !isBusy && (
+                            <button
+                              type="button"
+                              disabled={Boolean(flaggedIds[m.id])}
+                              aria-label="Flag AI reply for review"
+                              onClick={async () => {
+                                try {
+                                  await flagReply({
+                                    data: { reason: "inaccurate", excerpt: text.slice(0, 400), threadRef: threadId },
+                                  });
+                                  setFlaggedIds((prev) => ({ ...prev, [m.id]: true }));
+                                  toast.success("Flagged for human educator review (PII scrubbed).");
+                                } catch (e) {
+                                  toast.error(e instanceof Error ? e.message : "Could not submit flag.");
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] text-muted-foreground hover:text-destructive hover:bg-destructive/10 disabled:opacity-60 transition"
+                            >
+                              <Flag className="h-2.5 w-2.5" aria-hidden />
+                              {flaggedIds[m.id] ? "Flagged" : "Flag"}
+                            </button>
+                          )}
+                        </div>
                       </>
                     )}
                 </div>

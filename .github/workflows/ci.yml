@@ -40,3 +40,28 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+  db-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 16 and pgvector
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-16 postgresql-16-pgvector
+          sudo pg_ctlcluster 16 main start || true
+
+      - name: Reset database and apply all migrations
+        run: sudo bash supabase/tests/reset.sh
+
+      - name: Run SQL security & privacy regression suites
+        run: |
+          set -o pipefail
+          sudo bash supabase/tests/security_tests.sh | tee /tmp/sec.log
+          grep -q "0 failed" /tmp/sec.log
+          sudo bash supabase/tests/video_tests.sh | tee /tmp/vid.log
+          grep -q "0 failed" /tmp/vid.log
+          sudo bash supabase/tests/cohorts_consent_tests.sh | tee /tmp/coh.log
+          grep -q "0 failed" /tmp/coh.log

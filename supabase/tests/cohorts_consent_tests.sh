@@ -77,5 +77,17 @@ admin "insert into public.knowledge_chunks(owner_id,source_type,source_ref,title
 expect_eq "B sees only public chunk (not A's private note)" "$(as $B authenticated "select count(*) from public.match_knowledge_chunks('UniquePrivateNewtonToken',null,5,null);")" "0"
 expect_eq "B sees public curriculum chunk" "$(as $B authenticated "select count(*) from public.match_knowledge_chunks('UniquePublicNewtonToken',null,5,null);")" "1"
 
+echo "=== 5. AI response flag queue & staff-only adjudication ==="
+M=33333333-3333-3333-3333-333333333333
+admin "insert into auth.users(id,email) values ('$M','mod@x.com') on conflict do nothing;" >/dev/null
+admin "insert into public.user_roles(user_id,role) values ('$M','moderator') on conflict do nothing;" >/dev/null
+expect_denied "B cannot insert ai_response_flags directly" "$(as $B authenticated "insert into public.ai_response_flags(user_id,reason,excerpt) values ('$B','inaccurate','hi');")"
+FLAG_RES=$(as $B authenticated "select public.submit_ai_flag('inaccurate','Test AI excerpt','thread-1');")
+FID=$(echo "$FLAG_RES" | grep -oE '"id": "[^"]+"' | head -1 | sed 's/.*"id": "\([^"]*\)"/\1/')
+expect_denied "Student B cannot list full review queue" "$(as $B authenticated "select public.list_ai_flags(10);")"
+expect_eq "Teacher A sees 0 of B's flags via RLS" "$(as $A authenticated "select count(*) from public.ai_response_flags;")" "0"
+expect_eq "Moderator sees 1 open flag" "$(as $M authenticated "select jsonb_array_length(public.list_ai_flags(10));")" "1"
+expect_eq "Moderator marks flag reviewed" "$(as $M authenticated "select (public.review_ai_flag('$FID','reviewed','Checked'))->>'status';")" "reviewed"
+
 echo; echo "RESULT: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
