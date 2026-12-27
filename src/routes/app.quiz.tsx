@@ -1,10 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { generateQuiz, submitQuiz } from "@/lib/learn-ai.functions";
 import { Nova } from "@/components/Nova";
-import { Loader2, Target, Check, X } from "lucide-react";
+import { Loader2, Target, Check, X, ShieldCheck, AlertTriangle, PlaySquare, MessageSquare, BarChart3, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -19,7 +19,8 @@ export const Route = createFileRoute("/app/quiz")({
 });
 
 type Q = { question: string; options: string[]; correct_index: number; explanation: string };
-type Quiz = { id: string; topic: string; difficulty: string; questions: Q[] };
+type QuizVerification = { verified: boolean; dropped: number };
+type Quiz = { id: string; topic: string; difficulty: string; questions: Q[]; verification?: QuizVerification };
 
 function QuizPage() {
   const search = Route.useSearch();
@@ -99,6 +100,11 @@ function QuizPage() {
 
       {!quiz && (
         <div className="glass rounded-3xl p-6 space-y-4 shadow-glow">
+          {search.topic && (
+            <div className="rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-2 text-xs text-muted-foreground">
+              Retaking <span className="font-semibold text-foreground">{search.topic}</span> lets your dashboard compute paired pre/post learning gain.
+            </div>
+          )}
           <input value={topic} onChange={e=>setTopic(e.target.value)} placeholder="e.g. Newton's laws of motion"
             className="w-full rounded-xl border border-border bg-card px-4 py-3"/>
           <div className="grid grid-cols-2 gap-3">
@@ -120,9 +126,24 @@ function QuizPage() {
 
       {quiz && (
         <div className="space-y-5">
-          <div className="glass rounded-2xl p-5">
-            <div className="text-xs uppercase text-muted-foreground">{quiz.difficulty}</div>
-            <h2 className="text-xl font-bold mt-1">{quiz.topic}</h2>
+          <div className="glass rounded-2xl p-5 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="text-xs uppercase text-muted-foreground">{quiz.difficulty}</div>
+              <h2 className="text-xl font-bold mt-1">{quiz.topic}</h2>
+            </div>
+            {quiz.verification && (
+              quiz.verification.verified ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  2nd-pass verified{quiz.verification.dropped > 0 ? ` · ${quiz.verification.dropped} dropped` : ""}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  Unverified fallback
+                </span>
+              )
+            )}
           </div>
           {quiz.questions.map((q, i) => (
             <div key={i} className="glass rounded-2xl p-5">
@@ -156,14 +177,38 @@ function QuizPage() {
               {busy ? "Checking..." : "Submit quiz"}
             </button>
           ) : (
-            <div className="glass rounded-3xl p-8 text-center shadow-glow">
+            <div className="glass rounded-3xl p-8 text-center shadow-glow space-y-4">
               <Nova size={120}/>
               <h2 className="text-3xl font-bold mt-3">Score: <span className="gradient-text">{result.score}/{result.total}</span></h2>
-              <p className="text-muted-foreground mt-1">{result.awarded > 0 ? `+${result.awarded} XP earned 🎉` : "Quiz completed!"}</p>
-              <button onClick={() => { setQuiz(null); setResult(null); setTopic(""); }}
-                className="mt-5 rounded-full gradient-hero px-6 py-2.5 font-semibold text-primary-foreground">
-                New quiz
-              </button>
+              <p className="text-muted-foreground">{result.awarded > 0 ? `+${result.awarded} XP earned 🎉` : "Quiz completed!"}</p>
+              <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                Close the learning loop: review a curated lesson, ask Nova about missed items, or retake this topic later to measure pre/post gain.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <Link to="/app/videos" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold hover:bg-muted transition">
+                  <PlaySquare className="h-3.5 w-3.5 text-primary" aria-hidden /> Watch Lesson
+                </Link>
+                <Link to="/app/chat" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold hover:bg-muted transition">
+                  <MessageSquare className="h-3.5 w-3.5 text-primary" aria-hidden /> Ask Nova About Mistakes
+                </Link>
+                <Link to="/app/dashboard" className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold hover:bg-muted transition">
+                  <BarChart3 className="h-3.5 w-3.5 text-primary" aria-hidden /> View Mastery Progress
+                </Link>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  onClick={() => { setQuiz(null); setResult(null); }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-5 py-2.5 text-sm font-semibold text-primary hover:bg-primary/15 transition"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Retake Same Topic
+                </button>
+                <button
+                  onClick={() => { setQuiz(null); setResult(null); setTopic(""); }}
+                  className="rounded-full gradient-hero px-6 py-2.5 text-sm font-semibold text-primary-foreground"
+                >
+                  New quiz
+                </button>
+              </div>
             </div>
           )}
         </div>

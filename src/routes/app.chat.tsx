@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listThreads, createThread, getThreadMessages, saveMessage, deleteThread } from "@/lib/learnova.functions";
 import { Nova } from "@/components/Nova";
-import { Plus, Trash2, Send, Loader2 } from "lucide-react";
+import { Plus, Trash2, Send, Loader2, BookOpen } from "lucide-react";
 import { Markdown } from "@/components/Markdown";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -154,6 +154,9 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
   }));
 
   const [input, setInput] = useState("");
+  const [messageMeta, setMessageMeta] = useState<Record<string, { sources: string[]; model?: string }>>({});
+  const [liveMeta, setLiveMeta] = useState<{ sources: string[]; model?: string } | null>(null);
+  const latestMetaRef = useRef<{ sources: string[]; model?: string } | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -167,8 +170,31 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
         const token = data.session?.access_token;
         return token ? { Authorization: `Bearer ${token}` } : {};
       },
+      fetch: async (url, init) => {
+        const res = await fetch(url, init);
+        const rawSources = res.headers.get("X-Learnova-Sources");
+        const model = res.headers.get("X-Learnova-Model") || undefined;
+        let sources: string[] = [];
+        if (rawSources) {
+          try {
+            sources = decodeURIComponent(rawSources).split(" | ").map((s) => s.trim()).filter(Boolean);
+          } catch {
+            sources = [];
+          }
+        }
+        const meta = sources.length || model ? { sources, model } : null;
+        latestMetaRef.current = meta;
+        setLiveMeta(meta);
+        return res;
+      },
     }),
     onFinish: async ({ message }) => {
+      if (latestMetaRef.current) {
+        const meta = latestMetaRef.current;
+        setMessageMeta((prev) => ({ ...prev, [message.id]: meta }));
+        latestMetaRef.current = null;
+      }
+      setLiveMeta(null);
       const text = message.parts.map(p => p.type === "text" ? p.text : "").join("");
       if (text) {
         await save({ data: { thread_id: threadId, role: "assistant", content: text } });
@@ -179,6 +205,8 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
       }
     },
     onError: (err) => {
+      latestMetaRef.current = null;
+      setLiveMeta(null);
       toast.error(err.message || "Failed to get reply from Nova. Please check your Gemini API key / quota.");
     },
   });
@@ -226,8 +254,10 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
               <p className="mt-3">Ask me anything to get started!</p>
             </div>
           )}
-          {messages.map(m => {
+          {messages.map((m, idx) => {
             const text = m.parts.map(p => p.type === "text" ? p.text : "").join("");
+            const isLastAssistant = m.role === "assistant" && idx === messages.length - 1;
+            const meta = m.role === "assistant" ? (messageMeta[m.id] ?? (isLastAssistant && isBusy ? liveMeta : null)) : null;
             return (
               <div key={m.id} className={cn("flex gap-3", m.role === "user" ? "justify-end" : "justify-start")}>
                 {m.role === "assistant" && <div className="shrink-0"><Nova size={36} float={false} glow={false}/></div>}
@@ -235,11 +265,35 @@ function ChatWindow({ threadId, getMsgs, save, onNewChat, onOpenMenu }: { thread
                   "max-w-[80%] rounded-2xl",
                   m.role === "user"
                     ? "gradient-hero text-primary-foreground px-4 py-2.5 shadow-glow"
-                    : "px-1 py-1 prose prose-sm dark:prose-invert max-w-none"
+                    : "px-1 py-1 max-w-none"
                 )}>
                   {m.role === "user"
                     ? <p className="whitespace-pre-wrap">{text}</p>
-                    : <Markdown>{text}</Markdown>}
+                    : (
+                      <>
+                        <div className="prose prose-sm dark:prose-invert max-w-none">
+                          <Markdown>{text}</Markdown>
+                        </div>
+                        {meta && (meta.sources.length > 0 || meta.model) && (
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            {meta.sources.map((src) => (
+                              <span
+                                key={src}
+                                className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                              >
+                                <BookOpen className="h-3 w-3 shrink-0" aria-hidden />
+                                {src}
+                              </span>
+                            ))}
+                            {meta.model && (
+                              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-mono text-muted-foreground">
+                                {meta.model.split(":")[0]}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
                 </div>
               </div>
             );

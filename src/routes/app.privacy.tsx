@@ -4,7 +4,12 @@ import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck, Lock, Download, Trash2, AlertTriangle, CheckCircle2, FileText } from "lucide-react";
 import { toast } from "sonner";
-import { deleteMyLearningData, exportMyLearningData } from "@/lib/privacy.functions";
+import {
+  deleteMyLearningData,
+  exportMyLearningData,
+  getGuardianConsent,
+  saveGuardianConsent,
+} from "@/lib/privacy.functions";
 import { triggerDownload } from "@/lib/data-export";
 import { isDemoActive } from "@/lib/demo-mode";
 import { useAuth } from "@/hooks/use-auth";
@@ -26,6 +31,8 @@ function PrivacyPage() {
   const qc = useQueryClient();
   const exportFn = useServerFn(exportMyLearningData);
   const deleteFn = useServerFn(deleteMyLearningData);
+  const getConsentFn = useServerFn(getGuardianConsent);
+  const saveConsentFn = useServerFn(saveGuardianConsent);
   const demoActive = isDemoActive();
 
   const [pref, setPref] = useState<GuardianPref>({
@@ -33,12 +40,14 @@ function PrivacyPage() {
     guardianAcknowledged: false,
     updatedAt: "",
   });
+  const [consentSource, setConsentSource] = useState<"db" | "local">("local");
   const [confirmText, setConfirmText] = useState("");
   const [busyExport, setBusyExport] = useState(false);
   const [busyDelete, setBusyDelete] = useState(false);
   const [deletedSummary, setDeletedSummary] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     try {
       const raw = localStorage.getItem(GUARDIAN_CONSENT_KEY);
       if (raw) {
@@ -52,16 +61,58 @@ function PrivacyPage() {
     } catch {
       /* ignore invalid local preference */
     }
-  }, []);
+    if (user) {
+      getConsentFn()
+        .then((row) => {
+          if (!active || !row) return;
+          setPref({
+            isMinorMode: row.isMinorMode,
+            guardianAcknowledged: row.guardianAcknowledged,
+            updatedAt: row.updatedAt ?? "",
+          });
+          setConsentSource("db");
+        })
+        .catch(() => {
+          /* migration not yet applied; keep local fallback */
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [user, getConsentFn]);
 
-  function updatePref(patch: Partial<GuardianPref>) {
+  async function updatePref(patch: Partial<GuardianPref>) {
     const next: GuardianPref = { ...pref, ...patch, updatedAt: new Date().toISOString() };
     setPref(next);
     try {
       localStorage.setItem(GUARDIAN_CONSENT_KEY, JSON.stringify(next));
-      toast.success("Privacy preference saved locally on this device.");
     } catch {
-      toast.error("Could not save preference in browser storage.");
+      /* ignore local storage errors */
+    }
+    if (!user) {
+      setConsentSource("local");
+      toast.success("Privacy preference saved locally on this device.");
+      return;
+    }
+    try {
+      const saved = await saveConsentFn({
+        data: { isMinorMode: next.isMinorMode, guardianAcknowledged: next.guardianAcknowledged },
+      });
+      if (saved.persisted) {
+        setConsentSource("db");
+        setPref({
+          isMinorMode: saved.isMinorMode,
+          guardianAcknowledged: saved.guardianAcknowledged,
+          updatedAt: saved.updatedAt ?? next.updatedAt,
+        });
+        toast.success("Self-attested guardian preference saved to your account.");
+      } else {
+        setConsentSource("local");
+        toast.success("Saved locally (apply migration 20261227000100 to persist server-side).");
+      }
+    } catch {
+      setConsentSource("local");
+      toast.success("Saved locally on this device.");
     }
   }
 
@@ -152,8 +203,16 @@ function PrivacyPage() {
       <section className="glass rounded-2xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">Parent / Guardian Consent Preference</h2>
-          <span className="text-[11px] font-semibold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2.5 py-0.5">
-            Device preference · Server gate PLANNED
+          <span
+            className={
+              consentSource === "db"
+                ? "text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2.5 py-0.5"
+                : "text-[11px] font-semibold rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2.5 py-0.5"
+            }
+          >
+            {consentSource === "db"
+              ? "Saved to account DB (self-attested) · OTP check PLANNED"
+              : "Device preference · DB RPC ready · OTP check PLANNED"}
           </span>
         </div>
         <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
@@ -188,7 +247,7 @@ function PrivacyPage() {
           </label>
           {pref.updatedAt && (
             <div className="text-[11px] text-muted-foreground">
-              Last updated locally: {new Date(pref.updatedAt).toLocaleString()}
+              Last updated ({consentSource === "db" ? "account DB" : "local device"}): {new Date(pref.updatedAt).toLocaleString()}
             </div>
           )}
         </div>

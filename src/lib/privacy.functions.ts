@@ -1,6 +1,79 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import { requireSupabaseAuth } from "@/lib/auth-middleware";
+import { PRIVACY_POLICY_VERSION } from "./nova-prompts";
 import { userRpc } from "./db.server";
+
+export type GuardianConsentRecord = {
+  persisted: boolean;
+  isMinorMode: boolean;
+  guardianAcknowledged: boolean;
+  policyVersion: string;
+  verificationMethod: "self_attested" | "email_otp_verified" | "school_admin_verified" | "local_only";
+  updatedAt: string | null;
+};
+
+export const getGuardianConsent = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<GuardianConsentRecord | null> => {
+    const { data, error } = await (context.supabase as any)
+      .from("guardian_consents")
+      .select("is_minor_mode,guardian_acknowledged,policy_version,verification_method,updated_at")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return {
+      persisted: true,
+      isMinorMode: Boolean(data.is_minor_mode),
+      guardianAcknowledged: Boolean(data.guardian_acknowledged),
+      policyVersion: String(data.policy_version ?? PRIVACY_POLICY_VERSION),
+      verificationMethod: (data.verification_method ?? "self_attested") as GuardianConsentRecord["verificationMethod"],
+      updatedAt: typeof data.updated_at === "string" ? data.updated_at : null,
+    };
+  });
+
+export const saveGuardianConsent = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) =>
+    z.object({
+      isMinorMode: z.boolean(),
+      guardianAcknowledged: z.boolean(),
+    }).parse(d),
+  )
+  .handler(async ({ context, data }): Promise<GuardianConsentRecord> => {
+    try {
+      const row = await userRpc<{
+        is_minor_mode: boolean;
+        guardian_acknowledged: boolean;
+        policy_version: string;
+        verification_method: "self_attested" | "email_otp_verified" | "school_admin_verified";
+        updated_at: string;
+      }>(context.supabase, "record_guardian_consent", {
+        p_is_minor: data.isMinorMode,
+        p_guardian_ack: data.guardianAcknowledged,
+        p_policy_version: PRIVACY_POLICY_VERSION,
+      });
+      return {
+        persisted: true,
+        isMinorMode: Boolean(row.is_minor_mode),
+        guardianAcknowledged: Boolean(row.guardian_acknowledged),
+        policyVersion: String(row.policy_version ?? PRIVACY_POLICY_VERSION),
+        verificationMethod: row.verification_method ?? "self_attested",
+        updatedAt: row.updated_at ?? new Date().toISOString(),
+      };
+    } catch {
+      // Graceful fallback if migration 20261227000100_guardian_consent.sql has not been applied yet.
+      return {
+        persisted: false,
+        isMinorMode: data.isMinorMode,
+        guardianAcknowledged: data.guardianAcknowledged,
+        policyVersion: PRIVACY_POLICY_VERSION,
+        verificationMethod: "local_only",
+        updatedAt: new Date().toISOString(),
+      };
+    }
+  });
 
 export const exportMyLearningData = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])

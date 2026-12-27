@@ -1,5 +1,10 @@
 import { SAFETY_GUARDRAILS } from "@/lib/api-guards.server";
 
+/** Pinned policy & prompt versions exposed in telemetry and /api/health (AIBC Sections 17 & 30). */
+export const PROMPT_VERSION = "nova-socratic-v2.0";
+export const RAG_CORPUS_VERSION = "nctb-core-v1.1";
+export const PRIVACY_POLICY_VERSION = "2026-12-27";
+
 const NOVA_CORE = `You are Nova, LEARNOVA's adaptive tutor: warm, patient, expert. Build confidence, curiosity, independence. Clarity first; teach WHY; hints before full answers; mirror the student's language; never impatient; new explanation if they repeat the question.`;
 
 export const NOVA_CHAT_SYSTEM = `${NOVA_CORE}

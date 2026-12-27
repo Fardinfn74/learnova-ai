@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { hasAnyAiKey } from "@/lib/ai-gateway";
 import { isYouTubeApiConfigured } from "@/lib/youtube.server";
 import { getAiTelemetrySnapshot } from "@/lib/telemetry.server";
+import { PRIVACY_POLICY_VERSION, PROMPT_VERSION, RAG_CORPUS_VERSION } from "@/lib/nova-prompts";
 
 export const Route = createFileRoute("/api/health")({
   server: {
@@ -16,6 +17,11 @@ export const Route = createFileRoute("/api/health")({
             status: "ok",
             service: "learnova-ai",
             timestamp: new Date().toISOString(),
+            versions: {
+              promptVersion: PROMPT_VERSION,
+              ragCorpusVersion: RAG_CORPUS_VERSION,
+              privacyPolicyVersion: PRIVACY_POLICY_VERSION,
+            },
             // Public endpoint exposes capability booleans only — never secret configuration details or key pool counts.
             capabilities: {
               supabaseConfigured,

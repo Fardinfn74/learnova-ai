@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import "@tanstack/react-start";
 import { convertToModelMessages, createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from "ai";
 import { compressConversationHistory, hasAnyAiKey, streamTextWithFailover } from "@/lib/ai-gateway";
-import { buildChatSystem } from "@/lib/nova-prompts";
+import { buildChatSystem, PROMPT_VERSION, RAG_CORPUS_VERSION } from "@/lib/nova-prompts";
 import { requireUser, clientIp, validateMessages, logEvent } from "@/lib/api-guards.server";
 import { detectBangla, moderate, SAFETY_REPLIES } from "@/lib/moderation-rules";
 import { enforce, RateLimitError } from "@/lib/guard.server";
@@ -155,6 +155,9 @@ export const Route = createFileRoute("/api/chat")({
           const responseHeaders: Record<string, string> = {
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
+            "X-Learnova-Prompt-Version": PROMPT_VERSION,
+            "X-Learnova-Rag-Version": RAG_CORPUS_VERSION,
+            "X-Learnova-Model": modelId,
           };
           if (ragHits.length) {
             responseHeaders["X-Learnova-Sources"] = encodeURIComponent(

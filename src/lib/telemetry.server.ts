@@ -48,9 +48,33 @@ export function percentile(values: number[], p: number): number {
   return Math.round(sorted[idx]);
 }
 
+async function persistAiTelemetryEvent(event: Omit<AiTelemetryEvent, "ts">): Promise<void> {
+  if (typeof process === "undefined") return;
+  if (process.env.VITEST || process.env.NODE_ENV === "test") return;
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY || !(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL)) return;
+  try {
+    const { admin, adminConfigured } = await import("./db.server");
+    if (!adminConfigured()) return;
+    await admin().from("ai_telemetry_events").insert({
+      task: event.task,
+      provider: event.provider,
+      model: event.model,
+      latency_ms: Math.max(0, Math.round(event.latencyMs)),
+      ok: event.ok,
+      failover_used: event.failoverUsed,
+      pii_redacted_count: Math.max(0, Math.round(event.piiRedactedCount)),
+      input_chars: Math.max(0, Math.round(event.inputChars)),
+      output_chars: Math.max(0, Math.round(event.outputChars)),
+    });
+  } catch {
+    /* telemetry persistence must never disrupt tutoring */
+  }
+}
+
 export function recordAiTelemetry(event: Omit<AiTelemetryEvent, "ts">): void {
   ring.push({ ...event, ts: new Date().toISOString() });
   if (ring.length > MAX_EVENTS) ring.splice(0, ring.length - MAX_EVENTS);
+  void persistAiTelemetryEvent(event);
 }
 
 /** Test-only helper to isolate ring-buffer assertions. */

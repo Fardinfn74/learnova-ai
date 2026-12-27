@@ -202,3 +202,275 @@ export function buildLearnovaFeasibilityReport() {
     scenarios,
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* AIBC 2026 Section 14.2 — Commercialization & Growth Readiness Score (CGRS) */
+/* -------------------------------------------------------------------------- */
+
+export type CgrsDimensionInput = {
+  id:
+    | "market_problem"
+    | "customer_evidence"
+    | "revenue_model"
+    | "unit_economics"
+    | "distribution_gtm"
+    | "scalability_readiness"
+    | "competitive_differentiation"
+    | "execution_governance";
+  label: string;
+  maxPoints: number;
+  /** 0–5 maturity rating, or null when evidence is unavailable (never coerced to 0). */
+  maturity: number | null;
+  rationale: string;
+  tag: EvidenceTag | "OBSERVED";
+};
+
+export type CgrsDimensionScore = CgrsDimensionInput & {
+  points: number | null;
+};
+
+export const CGRS_WEIGHTS = {
+  market_problem: 15,
+  customer_evidence: 15,
+  revenue_model: 20,
+  unit_economics: 15,
+  distribution_gtm: 10,
+  scalability_readiness: 10,
+  competitive_differentiation: 10,
+  execution_governance: 5,
+} as const;
+
+export function computeCgrs(dimensions: CgrsDimensionInput[]) {
+  const scored: CgrsDimensionScore[] = dimensions.map((d) => {
+    if (d.maturity === null || !Number.isFinite(d.maturity)) {
+      return { ...d, points: null };
+    }
+    const clamped = Math.min(5, Math.max(0, d.maturity));
+    const points = Math.round(((d.maxPoints * clamped) / 5) * 100) / 100;
+    return { ...d, maturity: clamped, points };
+  });
+
+  const maxTotal = scored.reduce((s, d) => s + d.maxPoints, 0);
+  const scoredDims = scored.filter((d) => d.points !== null);
+  const observedPoints = Math.round(scoredDims.reduce((s, d) => s + (d.points ?? 0), 0) * 100) / 100;
+  const scoredMaxPoints = scoredDims.reduce((s, d) => s + d.maxPoints, 0);
+  const missingCount = scored.length - scoredDims.length;
+
+  return {
+    dimensions: scored,
+    maxTotal,
+    observedPoints,
+    scoredMaxPoints,
+    missingCount,
+    totalScore: missingCount === 0 ? observedPoints : null,
+  };
+}
+
+export function buildLearnovaCgrsAssessment() {
+  const result = computeCgrs([
+    {
+      id: "market_problem",
+      label: "Market & Problem Evidence",
+      maxPoints: CGRS_WEIGHTS.market_problem,
+      maturity: 1,
+      rationale: "K-12 bilingual tutoring problem is clearly articulated; independent TAM/SAM/SOM sizing and Bangladesh school willingness-to-pay research remain unverified.",
+      tag: "ASSUMPTION",
+    },
+    {
+      id: "customer_evidence",
+      label: "Customer & Demand Evidence",
+      maxPoints: CGRS_WEIGHTS.customer_evidence,
+      maturity: 1,
+      rationale: "Prototype supports real learner flows; zero verified paying customers, signed pilots, or LOIs recorded in repository.",
+      tag: "NOT_ESTABLISHED",
+    },
+    {
+      id: "revenue_model",
+      label: "Revenue Model & Pricing Logic",
+      maxPoints: CGRS_WEIGHTS.revenue_model,
+      maturity: 1,
+      rationale: "Transparent published pricing tiers ($0 / $12 / $20 / Custom; 1 USD = 100 BDT display rate); checkout gateway & verified renewals not yet live.",
+      tag: "MODEL_ESTIMATE",
+    },
+    {
+      id: "unit_economics",
+      label: "Unit Economics & Cost-to-Serve",
+      maxPoints: CGRS_WEIGHTS.unit_economics,
+      maturity: 1,
+      rationale: "Deterministic model and token-cost telemetry formulas implemented; audited LLM/hosting/support invoices and real CAC/payback data do not exist yet.",
+      tag: "MODEL_ESTIMATE",
+    },
+    {
+      id: "distribution_gtm",
+      label: "Distribution & GTM Readiness",
+      maxPoints: CGRS_WEIGHTS.distribution_gtm,
+      maturity: 0,
+      rationale: "No verified institutional channel partners, school procurement pipeline, or teacher referral economics yet.",
+      tag: "NOT_ESTABLISHED",
+    },
+    {
+      id: "scalability_readiness",
+      label: "Technical & Operational Scalability",
+      maxPoints: CGRS_WEIGHTS.scalability_readiness,
+      maturity: 2,
+      rationale: "Multi-provider Groq/Gemini failover, rate limiting, RLS, CI checks, and pgvector migration exist; load tests and multi-region SLOs are not yet verified.",
+      tag: "OBSERVED",
+    },
+    {
+      id: "competitive_differentiation",
+      label: "Competitive Differentiation & Defensibility",
+      maxPoints: CGRS_WEIGHTS.competitive_differentiation,
+      maturity: 2,
+      rationale: "Combines Bangla/Banglish/English tutoring, NCTB-cited RAG, 2nd-pass quiz verification, LearnTube strict safety filters, and early-learning modules; proprietary data moat not yet built.",
+      tag: "OBSERVED",
+    },
+    {
+      id: "execution_governance",
+      label: "Execution, Governance & Compliance",
+      maxPoints: CGRS_WEIGHTS.execution_governance,
+      maturity: 2,
+      rationale: "Strong technical safety/PII/deletion controls and additive SQL migrations; legal review, verified under-13 OTP guardian consent, and audited finances remain planned.",
+      tag: "OBSERVED",
+    },
+  ]);
+
+  return {
+    ...result,
+    stage: "Pre-revenue working prototype / pre-pilot" as const,
+    note: "Honest self-diagnostic per AIBC 2026 Section 14.2. Commercial scores intentionally stay low (no invented traction or demand).",
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* AIBC 2026 Section 14.3 — Year 1–5 Projection & Gross vs Operating Margin   */
+/* -------------------------------------------------------------------------- */
+
+export type YearlyProjectionInput = {
+  year: number;
+  newPlusAnnual: number;
+  newProAnnual: number;
+  newSchools: number;
+  annualChurnRate: number;
+  assumedSchoolArpcUsd: number;
+  directCostPerB2cMonthlyUsd: number;
+  directCostPerSchoolMonthlyUsd: number;
+  operatingExpensesUsd: number;
+};
+
+export type YearlyProjectionRow = {
+  year: number;
+  activePlus: number;
+  activePro: number;
+  activeSchools: number;
+  revenueUsd: number;
+  costOfRevenueUsd: number;
+  grossProfitUsd: number;
+  grossMarginPct: number | null;
+  operatingExpensesUsd: number;
+  operatingProfitUsd: number;
+  operatingMarginPct: number | null;
+  tag: "MODEL_ESTIMATE";
+};
+
+export function computeYearByYearProjection(inputs: YearlyProjectionInput[]): YearlyProjectionRow[] {
+  let activePlus = 0;
+  let activePro = 0;
+  let activeSchools = 0;
+
+  return inputs.map((row) => {
+    const retention = Math.min(1, Math.max(0, 1 - Math.max(0, row.annualChurnRate)));
+    activePlus = Math.round(activePlus * retention + Math.max(0, row.newPlusAnnual));
+    activePro = Math.round(activePro * retention + Math.max(0, row.newProAnnual));
+    activeSchools = Math.round(activeSchools * retention + Math.max(0, row.newSchools));
+
+    const revenueUsd =
+      annualRevenueFromCustomers(activePlus, PLAN_PRICING.plus.annualUsd) +
+      annualRevenueFromCustomers(activePro, PLAN_PRICING.pro.annualUsd) +
+      annualRevenueFromCustomers(activeSchools, row.assumedSchoolArpcUsd);
+
+    const b2cTotal = activePlus + activePro;
+    const costOfRevenueUsd = Math.round(
+      b2cTotal * Math.max(0, row.directCostPerB2cMonthlyUsd) * 12 +
+        activeSchools * Math.max(0, row.directCostPerSchoolMonthlyUsd) * 12,
+    );
+    const grossProfitUsd = revenueUsd - costOfRevenueUsd;
+    const gm = grossMargin(revenueUsd, costOfRevenueUsd);
+    const operatingExpensesUsd = Math.max(0, Math.round(row.operatingExpensesUsd));
+    const operatingProfitUsd = grossProfitUsd - operatingExpensesUsd;
+    const om = revenueUsd > 0 ? Math.round((operatingProfitUsd / revenueUsd) * 1000) / 10 : null;
+
+    return {
+      year: row.year,
+      activePlus,
+      activePro,
+      activeSchools,
+      revenueUsd,
+      costOfRevenueUsd,
+      grossProfitUsd,
+      grossMarginPct: gm != null ? Math.round(gm * 1000) / 10 : null,
+      operatingExpensesUsd,
+      operatingProfitUsd,
+      operatingMarginPct: om,
+      tag: "MODEL_ESTIMATE",
+    };
+  });
+}
+
+export function buildIllustrativeFiveYearProjection(): YearlyProjectionRow[] {
+  return computeYearByYearProjection([
+    { year: 1, newPlusAnnual: 1_200, newProAnnual: 300, newSchools: 10, annualChurnRate: 0.28, assumedSchoolArpcUsd: 2_400, directCostPerB2cMonthlyUsd: 2.2, directCostPerSchoolMonthlyUsd: 48, operatingExpensesUsd: 280_000 },
+    { year: 2, newPlusAnnual: 4_500, newProAnnual: 1_200, newSchools: 35, annualChurnRate: 0.24, assumedSchoolArpcUsd: 2_800, directCostPerB2cMonthlyUsd: 1.95, directCostPerSchoolMonthlyUsd: 44, operatingExpensesUsd: 750_000 },
+    { year: 3, newPlusAnnual: 14_000, newProAnnual: 4_000, newSchools: 120, annualChurnRate: 0.20, assumedSchoolArpcUsd: 3_200, directCostPerB2cMonthlyUsd: 1.75, directCostPerSchoolMonthlyUsd: 42, operatingExpensesUsd: 2_100_000 },
+    { year: 4, newPlusAnnual: 40_000, newProAnnual: 12_000, newSchools: 400, annualChurnRate: 0.18, assumedSchoolArpcUsd: 3_600, directCostPerB2cMonthlyUsd: 1.55, directCostPerSchoolMonthlyUsd: 40, operatingExpensesUsd: 5_200_000 },
+    { year: 5, newPlusAnnual: 95_000, newProAnnual: 30_000, newSchools: 1_200, annualChurnRate: 0.16, assumedSchoolArpcUsd: 4_000, directCostPerB2cMonthlyUsd: 1.40, directCostPerSchoolMonthlyUsd: 38, operatingExpensesUsd: 12_000_000 },
+  ]);
+}
+
+/* -------------------------------------------------------------------------- */
+/* FDE-G7 Operational Capacity Model (explicit ASSUMPTION / MODEL_ESTIMATE)   */
+/* -------------------------------------------------------------------------- */
+
+export type CapacityModelInput = {
+  activeLearners: number;
+  dailyActiveFraction: number;
+  peakConcurrencyFractionOfDau: number;
+  avgAiCallsPerDau: number;
+  avgTokensPerCall: number;
+  supportLearnersPerAgent: number;
+  monthlyGrossRevenueUsd: number;
+  paymentProcessingFeeRate: number;
+};
+
+export function computeG7CapacityModel(input: CapacityModelInput) {
+  const activeLearners = Math.max(0, input.activeLearners);
+  const dau = Math.round(activeLearners * Math.min(1, Math.max(0, input.dailyActiveFraction)));
+  const peakConcurrent = Math.round(dau * Math.min(1, Math.max(0, input.peakConcurrencyFractionOfDau)));
+  const aiCallsPerDay = Math.round(dau * Math.max(0, input.avgAiCallsPerDau));
+  const tokensPerDay = Math.round(aiCallsPerDay * Math.max(0, input.avgTokensPerCall));
+  const requiredSupportAgents =
+    input.supportLearnersPerAgent > 0 && activeLearners > 0
+      ? Math.ceil(activeLearners / input.supportLearnersPerAgent)
+      : null;
+  const monthlyPaymentFeesUsd =
+    input.monthlyGrossRevenueUsd > 0 && input.paymentProcessingFeeRate >= 0
+      ? Math.round(input.monthlyGrossRevenueUsd * input.paymentProcessingFeeRate * 100) / 100
+      : null;
+
+  return {
+    dau,
+    peakConcurrent,
+    aiCallsPerDay,
+    tokensPerDay,
+    requiredSupportAgents,
+    monthlyPaymentFeesUsd,
+    tag: "MODEL_ESTIMATE" as const,
+  };
+}
+
+export const TAM_SAM_SOM_DISCLOSURE = {
+  status: "NOT_ESTABLISHED" as const,
+  tag: "ASSUMPTION" as const,
+  tamNote: "Global K-12 & multilingual supplemental AI tutoring market (exact dollar TAM intentionally NOT cited without a verified primary report).",
+  samNote: "Bangla/Banglish/English-speaking secondary, early-learning, and coding learners plus private/partner schools in Bangladesh and diaspora markets (requires third-party sizing).",
+  somNote: "Initial target post-pilot: 10–50 partner schools and early-adopter B2C learners before regional expansion (no signed contracts yet).",
+};

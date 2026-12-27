@@ -4,7 +4,13 @@ import { CheckCircle2, Clock, Database, ShieldCheck, Layers, Activity, Lock } fr
 import { Nova } from "@/components/Nova";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { redactPii } from "@/lib/pii-redact";
-import { buildLearnovaFeasibilityReport } from "@/lib/unit-economics";
+import {
+  buildIllustrativeFiveYearProjection,
+  buildLearnovaCgrsAssessment,
+  buildLearnovaFeasibilityReport,
+  computeG7CapacityModel,
+  TAM_SAM_SOM_DISCLOSURE,
+} from "@/lib/unit-economics";
 
 export const Route = createFileRoute("/docs")({
   component: DocsPage,
@@ -13,6 +19,11 @@ export const Route = createFileRoute("/docs")({
 
 type HealthResponse = {
   status: string;
+  versions?: {
+    promptVersion: string;
+    ragCorpusVersion: string;
+    privacyPolicyVersion: string;
+  };
   capabilities: {
     supabaseConfigured: boolean;
     aiConfigured: boolean;
@@ -76,6 +87,18 @@ function DocsPage() {
   const [sampleText, setSampleText] = useState("Hi Nova, my email is rahim@example.com and my phone is +8801712345678. Help me solve F = ma!");
   const redacted = redactPii(sampleText);
   const economics = buildLearnovaFeasibilityReport();
+  const cgrs = buildLearnovaCgrsAssessment();
+  const fiveYear = buildIllustrativeFiveYearProjection();
+  const capacityBase = computeG7CapacityModel({
+    activeLearners: 65_000,
+    dailyActiveFraction: 0.35,
+    peakConcurrencyFractionOfDau: 0.12,
+    avgAiCallsPerDau: 6,
+    avgTokensPerCall: 900,
+    supportLearnersPerAgent: 2_500,
+    monthlyGrossRevenueUsd: 900_000,
+    paymentProcessingFeeRate: 0.025,
+  });
 
   return (
     <div className="min-h-screen">
@@ -212,6 +235,80 @@ function DocsPage() {
               <li key={lim}>{lim}</li>
             ))}
           </ul>
+
+          <div className="pt-4 border-t border-border/40 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold">CGRS /100 Self-Diagnostic (AIBC Section 14.2)</h3>
+              <span className="text-[11px] font-bold rounded-full bg-muted px-3 py-1">
+                {cgrs.totalScore ?? `${cgrs.observedPoints}/${cgrs.scoredMaxPoints}`} / {cgrs.maxTotal} · {cgrs.stage}
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-muted-foreground border-b border-border/40">
+                    <th className="py-1.5 pr-3 font-semibold">Dimension</th>
+                    <th className="py-1.5 pr-3 font-semibold">Maturity (0–5)</th>
+                    <th className="py-1.5 pr-3 font-semibold">Points</th>
+                    <th className="py-1.5 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/30">
+                  {cgrs.dimensions.map((d) => (
+                    <tr key={d.id}>
+                      <td className="py-1.5 pr-3 font-medium">{d.label}</td>
+                      <td className="py-1.5 pr-3">{d.maturity ?? "null"}/5</td>
+                      <td className="py-1.5 pr-3">{d.points ?? "null"} / {d.maxPoints}</td>
+                      <td className="py-1.5"><span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold">{d.tag}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-border/40 space-y-3">
+            <h3 className="text-base font-bold">Year 1–5 Projection — Gross Margin vs Operating Profit (MODEL_ESTIMATE)</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-muted-foreground border-b border-border/40">
+                    <th className="py-1.5 pr-3 font-semibold">Year</th>
+                    <th className="py-1.5 pr-3 font-semibold">Revenue</th>
+                    <th className="py-1.5 pr-3 font-semibold">Gross Margin</th>
+                    <th className="py-1.5 pr-3 font-semibold">OpEx (R&amp;D/GTM)</th>
+                    <th className="py-1.5 font-semibold">Operating Profit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/30">
+                  {fiveYear.map((row) => (
+                    <tr key={row.year}>
+                      <td className="py-1.5 pr-3 font-medium">Y{row.year}</td>
+                      <td className="py-1.5 pr-3">${(row.revenueUsd / 1_000_000).toFixed(2)}M</td>
+                      <td className="py-1.5 pr-3">{row.grossMarginPct ?? "—"}%</td>
+                      <td className="py-1.5 pr-3">${(row.operatingExpensesUsd / 1_000_000).toFixed(2)}M</td>
+                      <td className="py-1.5">
+                        ${(row.operatingProfitUsd / 1_000_000).toFixed(2)}M ({row.operatingMarginPct ?? "—"}%)
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3 text-xs text-muted-foreground pt-1">
+              <div className="rounded-xl border border-border/50 bg-card/50 p-3 space-y-1">
+                <div className="font-semibold text-foreground">G7 Operational Capacity (Base 65k learners · ASSUMPTION)</div>
+                <div>DAU: {capacityBase.dau.toLocaleString()} · Peak concurrent: {capacityBase.peakConcurrent.toLocaleString()}</div>
+                <div>AI calls/day: {capacityBase.aiCallsPerDay.toLocaleString()} · ~{(capacityBase.tokensPerDay / 1_000_000).toFixed(1)}M tokens/day</div>
+                <div>Support staff (1:2,500): {capacityBase.requiredSupportAgents} · Est. payment fees (2.5%): ${capacityBase.monthlyPaymentFeesUsd?.toLocaleString()}/mo</div>
+              </div>
+              <div className="rounded-xl border border-border/50 bg-card/50 p-3 space-y-1">
+                <div className="font-semibold text-foreground">TAM / SAM / SOM ({TAM_SAM_SOM_DISCLOSURE.status})</div>
+                <div><strong>TAM:</strong> {TAM_SAM_SOM_DISCLOSURE.tamNote}</div>
+                <div><strong>SOM:</strong> {TAM_SAM_SOM_DISCLOSURE.somNote}</div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <footer className="pt-4 pb-12 text-center text-sm text-muted-foreground">
@@ -254,13 +351,20 @@ function LiveStats() {
         <Metric label="AI Calls (session)" value={health?.telemetry.totalRequests ?? 0} sub={health ? `${health.telemetry.avgLatencyMs}ms avg · p95 ${health.telemetry.p95LatencyMs}ms` : "Checking..."} />
       </div>
       {health && (
-        <div className="flex flex-wrap gap-2 text-[11px]">
-          <Badge ok={health.capabilities.supabaseConfigured} label="Supabase" />
-          <Badge ok={health.capabilities.aiConfigured} label="AI Gateway (Groq / Gemini)" />
-          <Badge ok={health.capabilities.youtubeApiConfigured} label="YouTube API v3" />
-          <Badge ok={health.capabilities.piiRedaction} label="PII Redaction" />
-          <Badge ok={health.capabilities.hybridLexicalRag} label="Hybrid RAG" />
-          <Badge ok={health.capabilities.pgvectorMigrationReady} label="pgvector Schema" />
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2 text-[11px]">
+            <Badge ok={health.capabilities.supabaseConfigured} label="Supabase" />
+            <Badge ok={health.capabilities.aiConfigured} label="AI Gateway (Groq / Gemini)" />
+            <Badge ok={health.capabilities.youtubeApiConfigured} label="YouTube API v3" />
+            <Badge ok={health.capabilities.piiRedaction} label="PII Redaction" />
+            <Badge ok={health.capabilities.hybridLexicalRag} label="Hybrid RAG" />
+            <Badge ok={health.capabilities.pgvectorMigrationReady} label="pgvector Schema" />
+          </div>
+          {health.versions && (
+            <div className="text-[11px] font-mono text-muted-foreground">
+              prompt={health.versions.promptVersion} · rag={health.versions.ragCorpusVersion} · privacy={health.versions.privacyPolicyVersion}
+            </div>
+          )}
         </div>
       )}
     </div>

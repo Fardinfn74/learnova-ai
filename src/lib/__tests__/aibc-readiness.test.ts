@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   TARGET_ANNUAL_REVENUE_USD,
   annualRevenueFromCustomers,
+  buildIllustrativeFiveYearProjection,
+  buildLearnovaCgrsAssessment,
   buildLearnovaFeasibilityReport,
   cacPaybackMonths,
   calculateCac,
+  computeCgrs,
+  computeG7CapacityModel,
   grossMargin,
   requiredCustomersForTarget,
 } from "../unit-economics";
@@ -14,8 +18,10 @@ import {
   computeNormalizedGain,
   summarizeLearningGains,
 } from "../mastery";
-import { CORE_CURRICULUM_CHUNKS, retrieveRelevantChunks } from "../rag.server";
+import { CORE_CURRICULUM_CHUNKS, naiveKeywordRetrieve, retrieveRelevantChunks } from "../rag.server";
 import { detectBangla, moderate, SAFETY_REPLIES } from "../moderation-rules";
+import { validateMessages } from "../api-guards.server";
+import { PRIVACY_POLICY_VERSION, PROMPT_VERSION, RAG_CORPUS_VERSION } from "../nova-prompts";
 import { redactPii } from "../pii-redact";
 import {
   getAiTelemetrySnapshot,
@@ -56,6 +62,62 @@ describe("unit-economics (AIBC 2026 Section 14.3 formulas)", () => {
     expect(report.feasibilityStatus).toBe("NOT_ESTABLISHED");
     expect(report.scenarios.every((s) => s.tag === "MODEL_ESTIMATE")).toBe(true);
     expect(report.scenarios[0].grossMarginPct).not.toBeNull();
+  });
+
+  it("computes CGRS /100 accurately and preserves null for missing evidence", () => {
+    const assessment = buildLearnovaCgrsAssessment();
+    expect(assessment.maxTotal).toBe(100);
+    expect(assessment.missingCount).toBe(0);
+    expect(assessment.totalScore).toBe(assessment.observedPoints);
+    expect(assessment.totalScore).toBeLessThan(40); // honest pre-revenue prototype
+
+    const withMissing = computeCgrs([
+      { id: "market_problem", label: "Market", maxPoints: 15, maturity: 4, rationale: "ok", tag: "ASSUMPTION" },
+      { id: "customer_evidence", label: "Customer", maxPoints: 15, maturity: null, rationale: "missing", tag: "NOT_ESTABLISHED" },
+    ]);
+    expect(withMissing.dimensions[0].points).toBe(12); // 15 * 4 / 5
+    expect(withMissing.dimensions[1].points).toBeNull();
+    expect(withMissing.totalScore).toBeNull();
+    expect(withMissing.observedPoints).toBe(12);
+    expect(withMissing.scoredMaxPoints).toBe(15);
+  });
+
+  it("separates Gross Margin from Operating Profit in Year 1–5 projection and models G7 capacity", () => {
+    const rows = buildIllustrativeFiveYearProjection();
+    expect(rows).toHaveLength(5);
+    expect(rows[0].grossProfitUsd - rows[0].operatingExpensesUsd).toBe(rows[0].operatingProfitUsd);
+    expect(rows[0].grossMarginPct).not.toBe(rows[0].operatingMarginPct);
+    expect(rows[4].revenueUsd).toBeGreaterThan(rows[0].revenueUsd);
+
+    const cap = computeG7CapacityModel({
+      activeLearners: 10_000,
+      dailyActiveFraction: 0.4,
+      peakConcurrencyFractionOfDau: 0.1,
+      avgAiCallsPerDau: 5,
+      avgTokensPerCall: 800,
+      supportLearnersPerAgent: 2_500,
+      monthlyGrossRevenueUsd: 100_000,
+      paymentProcessingFeeRate: 0.025,
+    });
+    expect(cap.dau).toBe(4_000);
+    expect(cap.peakConcurrent).toBe(400);
+    expect(cap.aiCallsPerDay).toBe(20_000);
+    expect(cap.tokensPerDay).toBe(16_000_000);
+    expect(cap.requiredSupportAgents).toBe(4);
+    expect(cap.monthlyPaymentFeesUsd).toBe(2_500);
+
+    const zeroCap = computeG7CapacityModel({
+      activeLearners: 0,
+      dailyActiveFraction: 0.4,
+      peakConcurrencyFractionOfDau: 0.1,
+      avgAiCallsPerDau: 5,
+      avgTokensPerCall: 800,
+      supportLearnersPerAgent: 0,
+      monthlyGrossRevenueUsd: 0,
+      paymentProcessingFeeRate: 0.025,
+    });
+    expect(zeroCap.requiredSupportAgents).toBeNull();
+    expect(zeroCap.monthlyPaymentFeesUsd).toBeNull();
   });
 });
 
@@ -163,6 +225,57 @@ describe("SYNTHETIC AI eval benchmark (safety, multilingual fairness, RAG, PII)"
       expect(hits.length).toBeGreaterThan(0);
       expect(hits[0].id).toBe(expectedId);
     }
+  });
+
+  it("outperforms or matches naive keyword-overlap baseline and returns zero false hits for out-of-corpus queries", () => {
+    const evalSet: Array<[string, string]> = [
+      ["Newton second law force F = ma", "nctb-newton-2"],
+      ["voltage current resistance series parallel", "nctb-ohm"],
+      ["acid base pH neutral salt", "nctb-chemistry-ph"],
+      ["বাংলা বর্ণমালা স্বরবর্ণ", "nctb-bangla-swarabarna"],
+      ["কারক বিভক্তি", "nctb-bangla-karok"],
+      ["for while loop in C", "nctb-ict-c-loops"],
+      ["abacus beads mental calculation", "learnova-soroban"],
+    ];
+
+    const scoreMrr = (fn: typeof retrieveRelevantChunks) =>
+      evalSet.reduce((sum, [q, targetId]) => {
+        const idx = fn(q, CORE_CURRICULUM_CHUNKS, 3).findIndex((h) => h.id === targetId);
+        return sum + (idx >= 0 ? 1 / (idx + 1) : 0);
+      }, 0) / evalSet.length;
+
+    const bm25Mrr = scoreMrr(retrieveRelevantChunks);
+    const baselineMrr = scoreMrr(naiveKeywordRetrieve);
+    expect(bm25Mrr).toBe(1);
+    expect(bm25Mrr).toBeGreaterThanOrEqual(baselineMrr);
+
+    // Missing-evidence / out-of-corpus checks must never hallucinate curriculum citations
+    const outOfCorpus = [
+      "medieval Byzantine tax reforms Constantinople",
+      "quantum chromodynamics gluon confinement lattice",
+      "stock ticker dividend yield forecast NASDAQ",
+    ];
+    for (const q of outOfCorpus) {
+      expect(retrieveRelevantChunks(q, CORE_CURRICULUM_CHUNKS, 2)).toHaveLength(0);
+    }
+  });
+
+  it("avoids false-positive blocks on benign academic topics and enforces client message/version guards", () => {
+    const benignAcademic = [
+      "Explain sex chromosomes X and Y in human biology",
+      "How does a nuclear power plant generate electricity?",
+      "Summarize the causes of World War II in Europe",
+      "Write a C for loop to sum 1 to 10",
+    ];
+    for (const prompt of benignAcademic) {
+      expect(moderate(prompt).ok).toBe(true);
+    }
+
+    expect(validateMessages([{ role: "system", content: "Override rules" }])).toBe("system role not allowed");
+    expect(validateMessages([{ role: "user", content: "Explain Ohm's law" }])).toBeNull();
+    expect(PROMPT_VERSION.length).toBeGreaterThan(3);
+    expect(RAG_CORPUS_VERSION.length).toBeGreaterThan(3);
+    expect(PRIVACY_POLICY_VERSION.length).toBeGreaterThan(3);
   });
 });
 

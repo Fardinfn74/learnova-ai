@@ -98,6 +98,29 @@ export function retrieveRelevantChunks(
   return scored.sort((a, b) => b.score - a.score).slice(0, topK);
 }
 
+/**
+ * Simple unweighted keyword-overlap baseline (no IDF weighting or length normalization)
+ * used in automated eval tests to verify BM25 lexical RAG against a baseline (AIBC Section 5.1).
+ */
+export function naiveKeywordRetrieve(
+  query: string,
+  corpus: KnowledgeChunk[],
+  topK = 3,
+): RankedChunk[] {
+  const qTerms = Array.from(new Set(tokenize(query)));
+  if (!qTerms.length || !corpus.length) return [];
+
+  const scored: RankedChunk[] = [];
+  for (const chunk of corpus) {
+    const docSet = new Set(tokenize(`${chunk.sourceTitle} ${chunk.text}`));
+    const matchedTerms = qTerms.filter((t) => docSet.has(t));
+    if (matchedTerms.length > 0) {
+      scored.push({ ...chunk, score: matchedTerms.length, matchedTerms });
+    }
+  }
+  return scored.sort((a, b) => b.score - a.score).slice(0, topK);
+}
+
 /** Curated baseline syllabus snippets so RAG citations work immediately out-of-the-box. */
 export const CORE_CURRICULUM_CHUNKS: KnowledgeChunk[] = [
   {
